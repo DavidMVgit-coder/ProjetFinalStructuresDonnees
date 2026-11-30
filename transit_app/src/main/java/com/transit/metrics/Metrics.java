@@ -1,6 +1,7 @@
 package com.transit.metrics;
 
 import com.transit.model.Time;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -22,15 +23,30 @@ public final class Metrics {
     private final LongAdder uberFares = new LongAdder();
     private final LongAdder uberRevenueCents = new LongAdder();
     private final LongAdder deliveredTripsPriceCents = new LongAdder();
+    /**
+     * Record de l'attente avant une montée, en ticks. {@code AtomicLong} et non {@code LongAdder} :
+     * un maximum se compare à la valeur courante, alors que LongAdder ne sait qu'additionner.
+     */
+    private final AtomicLong longestWaitTicks = new AtomicLong();
 
     public void recordSpawn() {
         spawned.increment();
     }
 
-    // TODO Q1 (★) : garder la plus longue attente avec un AtomicLong (accumulateAndGet) — voir docs/QUESTIONS.md
+    // FAIT Q1 (★) : garder la plus longue attente avec un AtomicLong (accumulateAndGet) — voir docs/QUESTIONS.md
     public void recordBoarding(long waitTicks) {
         boarded.increment();
         totalWaitTicks.add(waitTicks);
+        recordLongestWait(waitTicks);
+    }
+
+    /**
+     * Remplace le record si cette attente le dépasse, de façon atomique : {@code accumulateAndGet}
+     * répète un {@code compareAndSet} jusqu'à réussir, donc aucun thread ne peut écraser un plus grand
+     * record avec une valeur plus petite.
+     */
+    private void recordLongestWait(long waitTicks) {
+        longestWaitTicks.accumulateAndGet(waitTicks, Math::max);
     }
 
     /**
@@ -77,6 +93,11 @@ public final class Metrics {
     /** Trajet porte-à-porte moyen (attentes + courses + correspondances), en minutes simulées. */
     public double averageTripMinutes() {
         return average(totalTripTicks.sum(), delivered.sum());
+    }
+
+    /** Plus longue attente à un arrêt avant une montée, en minutes simulées (0 avant la première montée). */
+    public double longestWaitMinutes() {
+        return Time.ticksToMinutes(longestWaitTicks.get());
     }
 
     public long transfers() {
