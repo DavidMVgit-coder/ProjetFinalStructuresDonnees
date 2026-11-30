@@ -40,7 +40,8 @@ class StudentPanel extends JPanel {
 
     void refresh(Snapshot snapshot) {
         List<String> lines = new ArrayList<>();
-        // TODO Q1 : plus longue attente avant de monter
+        // FAIT Q1 : plus longue attente avant de monter
+        lines.add(longestWait(snapshot.stats()));
         // TODO Q2 : clients en attente, ligne par ligne
         // TODO Q3 : taux d'occupation moyen des bus et bus le plus chargé
         // TODO Q8 : nombre de clients qui ont abandonné
@@ -48,6 +49,11 @@ class StudentPanel extends JPanel {
         // TODO Q10 : nombre d'intersections dans la zone de K minutes autour de l'arrêt le plus desservi
         // TODO Q11 : les 10 derniers événements, le plus récent en haut
         show(lines.isEmpty() ? List.of(EMPTY) : lines);
+    }
+
+    /** Q1 : le record d'attente à un arrêt avant de monter, arrondi à la minute. */
+    private static String longestWait(Snapshot.Stats stats) {
+        return String.format("Plus longue attente : %.0f min", stats.longestWaitMinutes());
     }
 
     /** Du HTML de largeur fixe : Swing passe alors à la ligne au lieu de couper le texte. */
