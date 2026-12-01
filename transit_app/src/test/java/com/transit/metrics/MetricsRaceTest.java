@@ -21,7 +21,6 @@ class MetricsRaceTest {
 
     private static final int THREADS = 8;
     private static final int UPDATES_PER_THREAD = 100_000;
-    /** Q1 : nombre de fois qu'on rejoue la course au record, et d'attentes par thread à chaque fois. */
     private static final int ROUNDS = 100;
     private static final int WAITS_PER_ROUND = 10_000;
 
@@ -43,7 +42,7 @@ class MetricsRaceTest {
                 });
             }
             startGate.countDown();
-        }
+        } // close() attend la fin de toutes les tâches
 
         long expected = (long) THREADS * UPDATES_PER_THREAD;
         assertEquals(expected, metrics.boarded());
@@ -56,14 +55,13 @@ class MetricsRaceTest {
         assertEquals(3.0 / Time.TICKS_PER_SIM_MINUTE, metrics.averageTripMinutes(), 1e-12);
     }
 
-    
     @Test
     void theLongestWaitIsNeverLost() throws Exception {
         long record = 999_999;
         try (ExecutorService pool = Executors.newFixedThreadPool(THREADS)) {
             for (int round = 0; round < ROUNDS; round++) {
                 Metrics metrics = new Metrics();
-                CyclicBarrier startGate = new CyclicBarrier(THREADS); // tous les threads partent ensemble
+                CyclicBarrier startGate = new CyclicBarrier(THREADS);
                 List<Future<?>> tasks = new ArrayList<>();
                 for (int t = 0; t < THREADS; t++) {
                     int thread = t;
@@ -77,7 +75,7 @@ class MetricsRaceTest {
                     }));
                 }
                 for (Future<?> task : tasks) {
-                    task.get(); // attend la fin de la ronde (et relance une éventuelle exception)
+                    task.get();
                 }
 
                 assertEquals(Time.ticksToMinutes(record), metrics.longestWaitMinutes(), 1e-12,
@@ -86,7 +84,6 @@ class MetricsRaceTest {
         }
     }
 
-    /** Q1, cas limite : 0 avant la première montée, puis le record ne redescend jamais. */
     @Test
     void theLongestWaitStartsAtZeroAndNeverGoesDown() {
         Metrics metrics = new Metrics();

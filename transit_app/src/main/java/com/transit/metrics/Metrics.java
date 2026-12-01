@@ -23,10 +23,6 @@ public final class Metrics {
     private final LongAdder uberFares = new LongAdder();
     private final LongAdder uberRevenueCents = new LongAdder();
     private final LongAdder deliveredTripsPriceCents = new LongAdder();
-    /**
-     * Record de l'attente avant une montée, en ticks. {@code AtomicLong} et non {@code LongAdder} :
-     * un maximum se compare à la valeur courante, alors que LongAdder ne sait qu'additionner.
-     */
     private final AtomicLong longestWaitTicks = new AtomicLong();
 
     public void recordSpawn() {
@@ -40,11 +36,6 @@ public final class Metrics {
         recordLongestWait(waitTicks);
     }
 
-    /**
-     * Remplace le record si cette attente le dépasse, de façon atomique : {@code accumulateAndGet}
-     * répète un {@code compareAndSet} jusqu'à réussir, donc aucun thread ne peut écraser un plus grand
-     * record avec une valeur plus petite.
-     */
     private void recordLongestWait(long waitTicks) {
         longestWaitTicks.accumulateAndGet(waitTicks, Math::max);
     }
@@ -95,7 +86,6 @@ public final class Metrics {
         return average(totalTripTicks.sum(), delivered.sum());
     }
 
-    /** Plus longue attente à un arrêt avant une montée, en minutes simulées (0 avant la première montée). */
     public double longestWaitMinutes() {
         return Time.ticksToMinutes(longestWaitTicks.get());
     }

@@ -51,7 +51,6 @@ class StudentPanel extends JPanel {
         show(lines.isEmpty() ? List.of(EMPTY) : lines);
     }
 
-    /** Q1 : le record d'attente à un arrêt avant de monter, arrondi à la minute. */
     private static String longestWait(Snapshot.Stats stats) {
         return String.format("Plus longue attente : %.0f min", stats.longestWaitMinutes());
     }
