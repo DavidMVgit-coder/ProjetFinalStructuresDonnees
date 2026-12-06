@@ -1,6 +1,7 @@
 package com.transit.metrics;
 
 import com.transit.model.Time;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -22,15 +23,21 @@ public final class Metrics {
     private final LongAdder uberFares = new LongAdder();
     private final LongAdder uberRevenueCents = new LongAdder();
     private final LongAdder deliveredTripsPriceCents = new LongAdder();
+    private final AtomicLong longestWaitTicks = new AtomicLong();
 
     public void recordSpawn() {
         spawned.increment();
     }
 
-    // TODO Q1 (★) : garder la plus longue attente avec un AtomicLong (accumulateAndGet) — voir docs/QUESTIONS.md
+    // FAIT Q1 (★) : garder la plus longue attente avec un AtomicLong (accumulateAndGet) — voir docs/QUESTIONS.md
     public void recordBoarding(long waitTicks) {
         boarded.increment();
         totalWaitTicks.add(waitTicks);
+        recordLongestWait(waitTicks);
+    }
+
+    private void recordLongestWait(long waitTicks) {
+        longestWaitTicks.accumulateAndGet(waitTicks, Math::max);
     }
 
     /**
@@ -77,6 +84,10 @@ public final class Metrics {
     /** Trajet porte-à-porte moyen (attentes + courses + correspondances), en minutes simulées. */
     public double averageTripMinutes() {
         return average(totalTripTicks.sum(), delivered.sum());
+    }
+
+    public double longestWaitMinutes() {
+        return Time.ticksToMinutes(longestWaitTicks.get());
     }
 
     public long transfers() {
