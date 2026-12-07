@@ -52,6 +52,10 @@ public record Snapshot(long tick, List<VehicleView> vehicles, List<CustomerView>
         VehicleView currentBusWithHighestOccupation = null;
         for (VehicleView v : vehicles) {
             if (v.kind() == VehicleView.Kind.BUS) {
+                if (v.capacity() == 0) {
+                    break;
+                }
+
                 sumBusesPassengers += v.passengers();
                 sumBusesCapacity += v.capacity();
 
@@ -61,7 +65,11 @@ public record Snapshot(long tick, List<VehicleView> vehicles, List<CustomerView>
             }
         }
 
-        double averageBusOccupation = ((double) sumBusesPassengers / (double) sumBusesCapacity) * 100;
+        double averageBusOccupation = 0;
+
+        if (sumBusesCapacity != 0) {
+            averageBusOccupation = ((double) sumBusesPassengers / (double) sumBusesCapacity) * 100;
+        }
         int fullBuses = (int) buses.stream().filter(Bus::isFull).count();
         Stats stats = new Stats(metrics.spawned(), customers.size() - inTransit, inTransit, metrics.delivered(),
                 metrics.transfers(), metrics.averageWaitMinutes(), metrics.averageTripMinutes(), fullBuses,
