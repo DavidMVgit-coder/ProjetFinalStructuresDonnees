@@ -48,7 +48,7 @@ class MapStoreTest {
     void changingTheCitySettingsRegeneratesTheDatabase(@TempDir Path dir) {
         Path db = dir.resolve("transit.db");
         MapStore.loadOrGenerate(db, CITY, 1);
-        Settings.City smaller = new Settings.City(1600, 1000, CITY.intersectionSpacing(), 3);
+        Settings.City smaller = new Settings.City(1600, 1000, CITY.intersectionSpacing(), 3, CITY.roadLayout());
         CityMap reloaded = MapStore.loadOrGenerate(db, smaller, 1);
         assertEquals(1600, reloaded.width());
         assertEquals(MapGenerator.generate(smaller, 1).nodes(), reloaded.nodes());

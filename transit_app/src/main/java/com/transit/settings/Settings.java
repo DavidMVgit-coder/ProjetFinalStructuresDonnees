@@ -17,8 +17,14 @@ import java.util.Properties;
  */
 public record Settings(long seed, City city, Fleet fleet, Customers customers, Fares fares, int ticksPerSecond) {
 
-    /** Changer l'une de ces valeurs régénère la carte. */
-    public record City(int width, int height, double intersectionSpacing, int busLines) {
+    /**
+     * Changer l'une de ces valeurs régénère la carte.
+     *
+     * @param roadLayout {@link #ORGANIC} (intersections au hasard) ou {@link #GRID} (ville en damier)
+     */
+    public record City(int width, int height, double intersectionSpacing, int busLines, String roadLayout) {
+        public static final String ORGANIC = "organique";
+        public static final String GRID = "damier";
     }
 
     public record Fleet(int busesPerLine, int busCapacity, int ubers) {
@@ -86,7 +92,8 @@ public record Settings(long seed, City city, Fleet fleet, Customers customers, F
                         (int) keys.integer("city.width", 800, 4800),
                         (int) keys.integer("city.height", 600, 3200),
                         keys.decimal("city.intersectionSpacing", 80, 400),
-                        (int) keys.integer("city.busLines", 1, 20)),
+                        (int) keys.integer("city.busLines", 1, 20),
+                        keys.choice("city.roadLayout", City.ORGANIC, City.GRID)),
                 new Fleet(
                         (int) keys.integer("fleet.busesPerLine", 1, 10),
                         (int) keys.integer("fleet.busCapacity", 1, 100),
