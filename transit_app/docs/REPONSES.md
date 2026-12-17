@@ -32,3 +32,90 @@ contention, mais `AtomicLong` suffit ici et `get()` lit directement la valeur ex
   Le test échoue avec le piège `if (wait > record.get()) record.set(wait)`.
 - **`theLongestWaitStartsAtZeroAndNeverGoesDown`** (cas limite) : le record vaut 0 avant la
   première montée et ne redescend pas après des attentes plus petites (5 min, puis 1, puis 0).
+
+## Q9. Interroger la ville en SQL — *JDBC : `SELECT`, `JOIN`, `GROUP BY`, `ORDER BY`*
+
+**Membre :** David Martinez
+
+**Code :** `map/CityReport`, appelé dans `Main` (`// FAIT Q9`) juste après `MapStore.loadOrGenerate`.
+Résultat affiché dans la console au démarrage. Test dans `map/CityReportTest`.
+
+### Réponse
+
+Deux requêtes sont exécutées une seule fois, au démarrage. Chaque ligne du `ResultSet` devient un
+`record` (`LineStops`, `LineLength`). **La jointure :** `bus_line_nodes` ne contient que des numéros de
+nœuds (`line`, `seq`, `node`). Le type du nœud (`INTERSECTION` ou `ROAD_POINT`) est seulement dans la
+table `nodes`. Il faut donc relier `bus_line_nodes.node` à `nodes.id` pour garder seulement les
+intersections, c'est-à-dire les arrêts. **Le `GROUP BY line`** regroupe les rangées de chaque ligne de bus,
+et `COUNT(*)` les compte dans chaque groupe. On obtient une rangée par ligne. `ORDER BY … DESC` trie le
+résultat. Pour la ligne la plus longue, `LIMIT 1` garde seulement la première rangée.
+**Pourquoi en SQL :** la base fait le compte, le tri et la limite là où sont les données. Java reçoit
+seulement le résultat (une rangée par ligne, ou une seule rangée), et non tous les nœuds de toutes les
+lignes. On n'a pas besoin de recoder le regroupement avec une `Map`, et la requête se lit comme la question.
+**Complexité :** avec N rangées dans `bus_line_nodes` et L lignes, la jointure se fait par la clé
+primaire `nodes.id` (O(log n) par rangée). Le temps est donc O(N log n), plus O(L log L) pour le tri.
+En mémoire Java, c'est O(L) : un `record` par ligne.
+
+### Test (`CityReportTest`)
+
+- **`crossCityHasThreeAndFourStops`** : la ville `TestMaps.cross()` est enregistrée dans une base
+  temporaire (`@TempDir`). La ligne 7 a 4 arrêts et la ligne 5 en a 3 (son nœud 1 est un `ROAD_POINT`).
+  Le tri `DESC` place la ligne 7 en premier.
+- **`sqlStopsMatchJavaStopsOnTheDefaultCity`** : sur la ville du scénario par défaut, les arrêts
+  comptés en SQL sont égaux à ceux comptés en Java avec `line.nodeIds()` filtrés par `map.isStop`.
+  La plus longue ligne en SQL a le même nombre de nœuds qu'en Java.
+- **`noBusLineGivesNoLongestLine`** (cas limite) : sans ligne de bus, la première requête renvoie une
+  liste vide et la seconde renvoie `Optional.empty()`.
+
+## Q15. Une ville en damier — *génération : tableau 2D*
+
+**Membre :** David Martinez
+
+**Code :** `map/RoadLayout` (`// FAIT Q15`, méthode `grid`), clé `city.roadLayout` dans
+`simulation.properties` et `Settings.City`, scénario `damier.properties`. Tests dans `map/MapGeneratorTest`.
+
+### Réponse
+
+Avec `city.roadLayout = damier`, `RoadLayout.grid` place les intersections sur une grille de
+`colonnes × rangées`, espacées de `city.intersectionSpacing()` et centrées dans la zone utile (entre
+les `MARGIN`). Le tableau 2D `int[rangée][colonne]` donne l'indice de chaque intersection, ce qui
+permet de trouver ses voisines sans calcul : (r, c+1) à droite et (r+1, c) en dessous. **Position ↔ indice :**
+les intersections sont ajoutées rangée par rangée, donc `indice = r × colonnes + c`. Dans l'autre sens,
+`r = indice / colonnes` et `c = indice % colonnes` (division entière). **Nombre de routes :** chaque rangée
+a `c − 1` routes horizontales et chaque colonne a `r − 1` routes verticales, soit `r(c − 1) + c(r − 1)`
+routes avant le retrait. Pour la ville par défaut (14 × 9), cela fait 9 × 13 + 14 × 8 = 229 routes.
+Chaque intersection est décalée d'au plus `GRID_JITTER` = 8 px dans chaque axe. C'est bien moins que la moitié de
+l'intervalle minimal (80 px), donc deux routes ne peuvent pas se croiser. **Bonus :** jusqu'à 10 %
+des routes (`GRID_ROAD_REMOVAL_SHARE`) sont retirées au hasard. Après chaque retrait, un parcours en
+largeur (`isConnected`) vérifie que la ville reste d'un seul morceau ; sinon la route est remise.
+Rien d'autre n'a changé : les lignes de bus et la subdivision ne voient qu'une liste de points et une
+liste de routes. Le mode fait partie du record `Settings.City`, donc l'empreinte de `MapStore`
+change et la carte est régénérée.
+**Complexité :** O(r·c) en temps et en mémoire pour la grille et le tableau 2D. Le retrait fait un BFS
+O(V + E) pour chacune des 0,1·E routes candidates, soit O(E·(V + E)) = O((r·c)²). Pour 126 intersections,
+c'est négligeable, et la génération ne se fait qu'une fois.
+
+**Comparaison** (graine 42, mêmes réglages, 20 000 ticks = 2 000 minutes simulées, sans interface) :
+
+| Ville | Intersections | Nœuds | Tronçons | Clients arrivés | Trajet moyen | Attente moyenne |
+|-------|---------------|-------|----------|-----------------|--------------|-----------------|
+| Organique | 80 | 811 | 917 | 1 213 | 92,9 min | 26,6 min |
+| Damier | 126 | 738 | 819 | 1 213 | 118,6 min | 41,4 min |
+
+Le damier a plus d'intersections, car elles sont exactement à l'intervalle minimal au lieu d'en être
+au moins à cette distance. Il a pourtant moins de nœuds : ses routes sont courtes (environ 150 px), donc
+elles sont découpées en moins de tronçons. Les trajets et les attentes sont plus longs, car on ne
+peut aller que dans quatre directions. Un trajet en diagonale suit un escalier (distance de Manhattan,
+jusqu'à √2 fois plus long en ligne droite). Les lignes de bus aussi sont plus longues, donc un bus repasse moins souvent au même arrêt.
+
+### Test (`MapGeneratorTest`)
+
+- Les tests existants (même graine = même ville, nœuds dans la carte, espacement, **ville connexe**,
+  **routes qui ne se croisent pas**, longueur des tronçons, lignes de bus, correspondances) sont
+  maintenant **paramétrés** et tournent sur les deux modes. Pour le damier, l'espacement toléré est
+  `intervalle − 2 × GRID_JITTER`.
+- **`gridHasRowsTimesColumnsIntersectionsAndStraightRoads`** : la grille a `r × c` intersections ;
+  il reste entre 90 % et 100 % (exclu) des `r(c − 1) + c(r − 1)` routes ; la ville reste connexe ;
+  chaque route est horizontale ou verticale (à `2 × GRID_JITTER` près).
+- **`organicIsTheDefaultRoadLayout`** : le mode par défaut reste `organique`.
+- `ScenariosRunTest` construit et fait tourner le nouveau scénario `damier`.
