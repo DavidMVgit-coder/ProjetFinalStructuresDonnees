@@ -1,6 +1,7 @@
 package com.transit;
 
 import com.transit.engine.Simulation;
+import com.transit.map.CityReport;
 import com.transit.map.MapStore;
 import com.transit.model.CityMap;
 import com.transit.settings.Settings;
@@ -41,7 +42,8 @@ public class Main {
                 map.nodeCount(), map.edges().size(), map.busLines().size(), settings.city().busLines(),
                 (System.nanoTime() - start) / 1_000_000);
 
-        // TODO Q9 (★★) : statistiques des lignes calculées en SQL sur transit.db (SELECT, JOIN, GROUP BY) — voir docs/QUESTIONS.md
+        // FAIT Q9 (★★) : statistiques des lignes calculées en SQL sur transit.db (SELECT, JOIN, GROUP BY) — voir docs/QUESTIONS.md
+        CityReport.print(DB_FILE);
         Simulation simulation = new Simulation(map, settings);
         simulation.start();
 
