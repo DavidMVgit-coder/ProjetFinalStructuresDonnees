@@ -12,10 +12,10 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Agent proactif. Libre, il réserve la demande ouverte la plus proche (ou erre, sans jamais faire
- * demi-tour sauf en cul-de-sac) ; ensuite il va chercher le client, le prend à bord, puis roule
- * jusqu'au dépôt, chaque fois par la route la plus rapide. Il s'arrête une minute simulée à la prise
- * en charge et au dépôt, le temps que le client monte ou descende.
+ * Agent proactif. Libre, il réserve la demande la plus proche ou la plus ancienne selon le scénario.
+ * Sans demande, il erre sans faire demi-tour sauf en cul-de-sac. Une fois la demande réservée,
+ * il suit la route la plus rapide pour chercher le client puis le conduire à destination.
+ * Il s'arrête une minute simulée à la prise en charge et au dépôt.
  */
 public final class Uber implements Agent {
 
@@ -45,7 +45,7 @@ public final class Uber implements Agent {
     @Override
     public void update(long currentTick) {
         if (customer == null) {
-            claimNearestRequest();
+            claimRequest();
         }
         if (stopTicksLeft > 0) {
             stopTicksLeft--; // arrêté le temps que le client monte ou descende
@@ -62,22 +62,28 @@ public final class Uber implements Agent {
         movement.step();
     }
 
+    private void claimRequest() {
+        customer = requests.usesFifo() ? requests.claimOldest() : claimNearestRequest();
+        if (customer != null) {
+            onBoard = false;
+            driveTo(customer.currentRide().from());
+        }
+    }
+
     /**
      * Essaie les demandes ouvertes de la plus proche à la plus lointaine ; un autre Uber peut gagner n'importe laquelle.
      */
-    private void claimNearestRequest() {
+    private Customer claimNearestRequest() {
         Node here = map.node(movement.targetNode());
         List<Customer> byDistance = requests.open().stream()
                 .sorted(Comparator.comparingDouble(c -> here.distanceTo(map.node(c.currentRide().from()))))
                 .toList();
         for (Customer candidate : byDistance) {
             if (candidate.tryClaim()) {
-                customer = candidate;
-                onBoard = false;
-                driveTo(candidate.currentRide().from());
-                return;
+                return candidate;
             }
         }
+        return null;
     }
 
     /** À la prise en charge : prend le client à bord. Au dépôt : le fait descendre et redevient libre. */

@@ -45,7 +45,7 @@ public final class Simulation implements Runnable {
     private final List<Customer> customers = new ArrayList<>();
     private final BusStops busStops = new BusStops();
     private final Metrics metrics = new Metrics();
-    private final UberRequests uberRequests = new UberRequests();
+    private final UberRequests uberRequests;
     private final CustomerSpawner spawner;
 
     private final int ticksPerSecond;
@@ -60,6 +60,7 @@ public final class Simulation implements Runnable {
         Random random = new Random(settings.seed());
         this.ticksPerSecond = settings.ticksPerSecond();
         this.fares = Fares.of(settings.fares());
+        this.uberRequests = new UberRequests(settings.fleet().uberDispatch() == Settings.UberDispatch.FIFO);
         addBuses(map, settings.fleet());
         List<Integer> intersections = map.intersectionIds();
         for (int i = 1; i <= settings.fleet().ubers(); i++) {
