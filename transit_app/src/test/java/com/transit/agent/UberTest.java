@@ -84,6 +84,34 @@ class UberTest {
     }
 
     @Test
+    void fifoReservesTheOldestRequestEvenWhenAnotherCustomerIsCloser() {
+        UberRequests requests = new UberRequests(true);
+        Customer oldest = new Customer(1, List.of(new UberRide(0, 3)), 1, new BusStops(), new Metrics(), FARES);
+        Customer closest = new Customer(2, List.of(new UberRide(2, 0)), 2, new BusStops(), new Metrics(), FARES);
+        requests.refresh(List.of(closest, oldest));
+        Uber uber = new Uber("U", TestMaps.street(), 3, new Random(1), requests);
+
+        uber.update(3);
+
+        assertEquals(Customer.State.ASSIGNED, oldest.state());
+        assertEquals(Customer.State.WAITING, closest.state());
+    }
+
+    @Test
+    void defaultDispatchReservesTheClosestRequestEvenWhenAnotherCustomerWaitedLonger() {
+        UberRequests requests = new UberRequests();
+        Customer oldest = new Customer(1, List.of(new UberRide(0, 3)), 1, new BusStops(), new Metrics(), FARES);
+        Customer closest = new Customer(2, List.of(new UberRide(2, 0)), 2, new BusStops(), new Metrics(), FARES);
+        requests.refresh(List.of(oldest, closest));
+        Uber uber = new Uber("U", TestMaps.street(), 3, new Random(1), requests);
+
+        uber.update(3);
+
+        assertEquals(Customer.State.ASSIGNED, closest.state());
+        assertEquals(Customer.State.WAITING, oldest.state());
+    }
+
+    @Test
     void aFreeUberIgnoresCustomersAlreadyClaimed() {
         CityMap map = TestMaps.street();
         Customer customer = new Customer(0, List.of(new UberRide(4, 0)), 0, new BusStops(), new Metrics(), FARES);
