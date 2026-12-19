@@ -49,3 +49,33 @@ Pour *n* clients et *k* lignes avec au moins un client en attente, le comptage p
 Une `TreeMap` garderait les numéros triés pendant le comptage, au coût de O(log k) par mise à jour.
 Avec la `HashMap`, on réserve le tri aux *k* lignes à afficher. À chaque rafraîchissement,
 `StudentPanel` construit une `TreeMap` en O(k log k), puis la parcourt en O(k) par numéro croissant.
+
+## Q6. Premier arrivé, premier servi — File FIFO avec une `ArrayDeque`
+
+**Membre** — Michael (2591398-MichMV)
+
+**Code** — `agent/UberRequests` (`// FAIT Q6`), `agent/Uber`, `engine/Simulation` et `settings`.
+
+### Réponse
+
+À chaque tick, `UberRequests` reconstruit la file FIFO pour écarter les demandes déjà réservées.
+Le moteur trie les *n* demandes ouvertes par début d’attente (`waitingSince`) et les ajoute en fin
+de file avec `addLast`. Après le filtrage, cette préparation commune coûte O(n log n) au pire et O(n) en mémoire.
+Chaque Uber libre retire la première demande avec `pollFirst` en O(1) et utilise O(1) de mémoire supplémentaire.
+`claimOldest` synchronise le retrait et la réservation avec `tryClaim`. Si une demande est déjà prise,
+l’Uber passe à la suivante, ce qui peut coûter O(n) au pire. Avec `nearest`, la stratégie par défaut,
+chaque Uber libre trie les demandes par distance en O(n log n) au pire et utilise O(n) de mémoire.
+
+### Comparaison après 10 h simulées
+
+Pour chaque stratégie, les trois simulations de `flotte-uber` utilisent la graine 42 et 5 Uber.
+Le tableau donne la moyenne des trois relevés à 16 h, après 6 000 ticks depuis 6 h.
+
+| Stratégie | Attente moyenne avant la montée (bus et Uber) | Attente moyenne dans la file Uber à 16 h | Plus longue attente dans la file Uber à 16 h |
+|---|---:|---:|---:|
+| `nearest` | 51,1 min | 211,2 min | 543,6 min |
+| `fifo` | 54,6 min | 231,7 min | 437,5 min |
+
+Sur ces essais, FIFO réduit de 106,1 minutes l’attente du client le plus ancien de la file Uber,
+mais augmente de 3,5 minutes l’attente moyenne avant la montée. La priorité aux demandes les plus
+anciennes peut obliger un Uber à rouler plus loin pour aller chercher son prochain client.
