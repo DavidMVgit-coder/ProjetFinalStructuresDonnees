@@ -32,3 +32,20 @@ contention, mais `AtomicLong` suffit ici et `get()` lit directement la valeur ex
   Le test échoue avec le piège `if (wait > record.get()) record.set(wait)`.
 - **`theLongestWaitStartsAtZeroAndNeverGoesDown`** (cas limite) : le record vaut 0 avant la
   première montée et ne redescend pas après des attentes plus petites (5 min, puis 1, puis 0).
+
+## Q2. Les clients par ligne — Comptage avec une `HashMap`
+
+**Membre** — Michael (2591398-MichMV)
+
+**Code** — `engine/Snapshot` et `ui/StudentPanel` (`// FAIT Q2`).
+
+### Réponse
+
+Dans `Snapshot.capture`, le moteur parcourt les clients une seule fois et compte uniquement ceux
+qui attendent un bus. La `HashMap` associe chaque numéro de ligne au nombre de clients en attente.
+Pour chaque client concerné, `merge` crée un compteur à 1 ou l’incrémente en O(1) en moyenne.
+Pour *n* clients et *k* lignes avec au moins un client en attente, le comptage prend donc
+**O(n) en moyenne** et utilise **O(k) de mémoire**. `Map.copyOf` rend le résultat immuable.
+Une `TreeMap` garderait les numéros triés pendant le comptage, au coût de O(log k) par mise à jour.
+Avec la `HashMap`, on réserve le tri aux *k* lignes à afficher. À chaque rafraîchissement,
+`StudentPanel` construit une `TreeMap` en O(k log k), puis la parcourt en O(k) par numéro croissant.
