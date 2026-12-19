@@ -10,6 +10,8 @@ import java.awt.Component;
 import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * La boîte « Vos fonctionnalités » du tableau de bord : c'est ici que les questions de
@@ -42,7 +44,8 @@ class StudentPanel extends JPanel {
         List<String> lines = new ArrayList<>();
         // FAIT Q1 : plus longue attente avant de monter
         lines.add(longestWait(snapshot.stats()));
-        // TODO Q2 : clients en attente, ligne par ligne
+        // FAIT Q2 : clients en attente, ligne par ligne
+        addWaitingByLine(lines, snapshot.waitingByLine());
         // TODO Q3 : taux d'occupation moyen des bus et bus le plus chargé
         // TODO Q8 : nombre de clients qui ont abandonné
         // TODO Q9 : statistiques des lignes calculées en SQL (ou dans la console)
@@ -53,6 +56,11 @@ class StudentPanel extends JPanel {
 
     private static String longestWait(Snapshot.Stats stats) {
         return String.format("Plus longue attente : %.0f min", stats.longestWaitMinutes());
+    }
+
+    private static void addWaitingByLine(List<String> lines, Map<Integer, Integer> waitingByLine) {
+        new TreeMap<>(waitingByLine).forEach((line, count) ->
+                lines.add("Ligne " + line + " : " + count + (count == 1 ? " client" : " clients")));
     }
 
     /** Du HTML de largeur fixe : Swing passe alors à la ligne au lieu de couper le texte. */
