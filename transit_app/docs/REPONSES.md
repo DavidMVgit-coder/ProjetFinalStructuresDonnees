@@ -79,3 +79,35 @@ Le tableau donne la moyenne des trois relevés à 16 h, après 6 000 ticks depui
 Sur ces essais, FIFO réduit de 106,1 minutes l’attente du client le plus ancien de la file Uber,
 mais augmente de 3,5 minutes l’attente moyenne avant la montée. La priorité aux demandes les plus
 anciennes peut obliger un Uber à rouler plus loin pour aller chercher son prochain client.
+
+## Q11. Le journal des événements
+
+**Membre** — Michael (2591398-MichMV)
+
+**Code** — `engine/Event`, `engine/EventLog`, `agent/Customer`, `engine/Simulation`, `engine/Snapshot`,
+`ui/StudentPanel` et `ui/DashboardPanel`. Tests dans `engine/EventLogTest`.
+
+### Réponse
+
+Les clients publient leurs montées, correspondances et arrivées en parallèle dans une `ConcurrentLinkedQueue`.
+Au bilan, le moteur appelle `drain()` et retire les événements avec `poll()` jusqu’à ce que la file soit vide.
+Il ajoute chaque événement en tête de l’`ArrayDeque` et retire le plus ancien dès que la taille dépasse dix.
+Seul le moteur accède à cette structure. L’interface lit une copie immuable dans le `Snapshot`, ce qui
+permet de garder l’`ArrayDeque` sans synchronisation. Pour *n* événements en attente, la file occupe
+O(n) de mémoire et le traitement du lot prend O(n) en temps. L’historique reste limité à O(1) en mémoire.
+
+### Expérience à ×16
+
+Les deux essais utilisent le scénario `stress-test` pendant 1 200 ticks (2 h simulées).
+Le total attendu correspond à la somme des montées, des correspondances et des arrivées.
+Le total traité est la somme des valeurs renvoyées par `drain()` avant la limitation de l’historique.
+
+| Structure de publication | Événements attendus | Événements traités | Événements perdus |
+|---|---:|---:|---:|
+| `ConcurrentLinkedQueue` | 4 533 | 4 533 | 0 |
+| `ArrayList` | 4 559 | 4 069 | 490 |
+
+Avec l’`ArrayList`, 490 événements ont été perdus sans exception. Deux threads peuvent lire la même
+taille et écrire à la même position, ce qui écrase un événement. Le résultat dépend de l’ordre
+d’exécution des threads. Dans les deux essais, l’historique final contenait dix événements,
+d’où l’importance de compter tous les événements traités pour détecter les pertes.
