@@ -49,7 +49,7 @@ class StudentPanel extends JPanel {
         addWaitingByLine(lines, snapshot.waitingByLine());
         // TODO Q3 : taux d'occupation moyen des bus et bus le plus chargé
         // TODO Q8 : nombre de clients qui ont abandonné
-        // TODO Q9 : statistiques des lignes calculées en SQL (ou dans la console)
+        // FAIT Q9 : affiché dans la console au démarrage (voir Main et map/CityReport)
         // TODO Q10 : nombre d'intersections dans la zone de K minutes autour de l'arrêt le plus desservi
         // FAIT Q11 : les 10 derniers événements, le plus récent en haut
         addRecentEvents(lines, snapshot.recentEvents());

@@ -5,7 +5,7 @@ Rien ici n'est appelé pendant la simulation : « SQLite pour le froid, la RAM p
 
 | Classe | Rôle |
 |--------|------|
-| `RoadLayout` | Place les intersections (échantillonnage de Poisson) et les relie (graphe de Gabriel : routes qui ne se croisent jamais hors d'une intersection). |
+| `RoadLayout` | Place les intersections (échantillonnage de Poisson) et les relie (graphe de Gabriel : routes qui ne se croisent jamais hors d'une intersection). Avec `city.roadLayout = damier`, les place plutôt sur une grille (Q15). |
 | `BusLinePlanner` | Trace les lignes de bus : plus courts chemins entre intersections éloignées, en évitant de réutiliser les mêmes routes. |
 | `MapGenerator` | Orchestre les deux étapes, puis découpe chaque route en tronçons de 40 px (1 tronçon = 1 minute). |
 | `MapStore` | Lit la ville dans `transit.db`, ou la génère et l'y écrit si les réglages ont changé (empreinte stockée dans la table `meta`). |

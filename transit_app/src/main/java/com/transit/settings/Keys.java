@@ -1,5 +1,6 @@
 package com.transit.settings;
 
+import java.util.List;
 import java.util.Properties;
 
 /** Lit dans les propriétés des valeurs typées et vérifiées (plage), avec des messages d'erreur qui nomment la clé. */
@@ -27,6 +28,14 @@ final class Keys {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(key + " = " + raw + " : un nombre est attendu (ex. 0.4)");
         }
+    }
+
+    String choice(String key, String... allowed) {
+        String raw = raw(key);
+        if (!List.of(allowed).contains(raw)) {
+            throw new IllegalArgumentException(key + " = " + raw + " : valeurs permises " + String.join(" | ", allowed));
+        }
+        return raw;
     }
 
     Settings.UberDispatch uberDispatch(String key) {
