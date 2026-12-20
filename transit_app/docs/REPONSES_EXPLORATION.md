@@ -66,6 +66,42 @@ Avec une `List<List<Integer>>`, chaque voisin serait un objet `Integer` (boxing)
 il est plus rapide à parcourir (Dijkstra appelle `neighbors` des milliers de fois) et on ne peut
 pas y ajouter d'éléments après coup, ce qui va avec l'immuabilité de `CityMap`.
 
+## 5.1 Le bus au terminus
+
+À son arrivée au terminus, le bus s’arrête pendant 10 ticks, soit une minute simulée.
+`Bus.update()` décompte ce temps, puis appelle `departToNextNode()`. Comme le prochain indice
+sortirait de la ligne, le bus inverse sa direction avec `direction = -direction` et repart
+vers le nœud précédent. Pendant l’arrêt, `isHeadingTo()` tient déjà compte du sens du retour.
+
+## 5.2 Les états d’un client
+
+Chaque client commence en `WAITING`. Le chemin jusqu’à la montée dépend du véhicule.
+
+```text
+Bus     WAITING ── tryToBoard() ───────────────────────────► IN_TRANSIT
+Uber    WAITING ── tryClaim() ──► ASSIGNED ── pickedUp() ──► IN_TRANSIT
+
+Après la course
+IN_TRANSIT ── finishRide() ──┬──► WAITING   (correspondance)
+                             └──► ARRIVED   (destination finale)
+```
+
+Pour le bus, le client appelle `tryToBoard()` dans `boardIfPossible()`. Il monte seulement
+si le bus dessert sa ligne, va dans le bon sens et a une place libre. L’Uber réserve le client
+avec `tryClaim()`, directement ou par `UberRequests.claimOldest()` en mode FIFO. Le client reste
+en `ASSIGNED` jusqu’à ce que l’Uber appelle `pickedUp()`.
+
+À la descente du bus, le client appelle `finishRide()` depuis `getOffAtLastStop()`.
+En voiture, `Uber.arrive()` appelle `droppedOff()`, qui déclenche `finishRide()`.
+
+## 5.3 Pourquoi utiliser la composition ?
+
+`Bus` et `Uber` ont chacun un objet `Movement` qui gère leur position et leur déplacement entre deux nœuds.
+Le bus choisit le prochain nœud selon sa ligne et l’Uber selon sa route. Les deux utilisent ensuite
+`headTo()` et `step()`. On peut donc tester `Movement` seul et le réutiliser dans une autre classe.
+Si le déplacement était codé dans une classe mère `Vehicle`, il faudrait hériter de cette classe
+pour réutiliser ce code, ce qui empêcherait de choisir une autre classe mère en Java.
+
 ## 5.4 La boucle de `Bus.tryBoard()`
 
 `passengers` est un `AtomicInteger`. La boucle lit le nombre de passagers (`seated`) et renvoie
@@ -83,6 +119,22 @@ séparées. Avec `capacity = 50`, 49 passagers à bord et deux clients A et B tr
 
 Le bus a 51 passagers pour 50 places. Avec `compareAndSet`, le premier qui écrit gagne (49 → 50).
 Le second échoue, relit 50, voit que le bus est plein et renvoie `false` : il attend le bus suivant.
+
+## 5.5 Deux Uber pour un même client
+
+Si la vérification et la réservation étaient séparées, deux Uber pourraient accepter la même demande.
+L’Uber A lit `WAITING`, puis B lit aussi `WAITING` avant que A ait réservé le client.
+A écrit `ASSIGNED`, puis B fait la même chose. Les deux partent chercher le même client.
+
+Dans `Customer.tryClaim()`, `compareAndSet(WAITING, ASSIGNED)` vérifie et change l’état en une seule
+opération. Le premier Uber obtient `true`. Le second obtient `false` et peut essayer une autre demande.
+
+## 5.6 Le rôle de `VehicleView` et `CustomerView`
+
+`VehicleView` donne notamment la position précédente et actuelle du véhicule et le nombre de passagers.
+`CustomerView` indique où le client attend, depuis quand et quel véhicule ou quelle ligne il attend.
+`Snapshot.capture()` regroupe ces données immuables à la fin du tick. Si l’interface lisait directement
+un bus pendant sa mise à jour, elle pourrait afficher sa nouvelle position avec son ancien nombre de passagers.
 
 ## 7.1 Les 4 phases d'un tick
 
@@ -106,3 +158,79 @@ les bus une fois **tous** déplacés. La phase 4 modifie la liste `customers`, u
 n'est pas faite pour être modifiée par plusieurs threads, et le snapshot doit être pris une fois
 tout le tick terminé. Chaque `parallelStream().forEach` attend la fin de tous ses éléments avant
 de passer à la suite, ce qui sépare les phases.
+
+En mode FIFO, `UberRequests.claimOldest()` synchronise le retrait des demandes. Les clients publient
+leurs événements dans une `ConcurrentLinkedQueue` que le moteur vide avec `eventLog.drain()` au début du bilan.
+
+## 7.2 Le rythme de `Simulation.run()`
+
+Le moteur ajoute à `nextTick` la durée prévue d’un tick. À 20 ticks par seconde en vitesse ×1,
+cela donne 50 ms. Si le calcul prend 30 ms, `LockSupport.parkNanos()` attend les 20 ms restantes.
+En cas de retard, le moteur enchaîne les ticks sans attendre. Si le retard dépasse 250 ms
+(`MAX_LAG_NANOS`), il repart de l’heure actuelle pour éviter de rattraper tout le retard.
+
+## 7.3 Le rythme affiché dans le tableau de bord
+
+Environ une fois par seconde, `DashboardPanel.refresh()` divise le nombre de ticks écoulés
+depuis la dernière mesure par le temps réel écoulé en secondes. La cible vaut
+`ticksPerSecond() × speed()`. Par exemple, à 20 ticks/s en ×4, la cible est de 80 ticks/s.
+Si le rythme reste sous la cible hors pause, la simulation avance plus lentement que prévu.
+
+## 7.4 Les threads qui exécutent le code des clients
+
+Pendant 40 ticks du scénario `stress-test` lancé sans fenêtre avec le débogueur Java, le point d’arrêt
+sur `Customer.update()` ne s’est jamais déclenché. Dans cette version, `Simulation.tick()` appelle
+directement `getOffIfArrived()` puis `boardIfPossible()`. Les points d’arrêt sur ces deux méthodes ont été atteints par
+`simulation-engine` et par les threads `ForkJoinPool.commonPool-worker-1` à `worker-5`.
+Les threads `main` et `AWT-EventQueue-0` étaient aussi présents. Ce dernier s’occupait de l’interface Swing.
+
+## 7.5 Les données partagées
+
+Le moteur et les threads du pool se partagent les tâches des clients et des Uber.
+L’interface Swing utilise son propre thread, appelé EDT.
+
+| Donnée | Qui écrit ? | Qui lit ? | Protection |
+|---|---|---|---|
+| `Bus.passengers` | Les clients qui montent ou descendent | Les clients qui veulent monter et le moteur au bilan | `AtomicInteger` avec `compareAndSet` à la montée et `decrementAndGet` à la descente |
+| `Customer.state` | Les tâches des clients et des Uber | Les tâches des clients, les Uber et le moteur | `AtomicReference` avec `compareAndSet` pour réserver le client |
+| Compteurs de `Metrics` | Les tâches des clients et des Uber, et le moteur pour les nouveaux clients | Le moteur dans `Snapshot.capture()` | `LongAdder` pour les totaux et `AtomicLong` pour la plus longue attente |
+| `Simulation.snapshot` | Le moteur en fin de tick | L’EDT pour la carte et le tableau de bord | Référence `volatile` et contenu immuable |
+| `Simulation.speed` | L’EDT lors d’un clic sur une vitesse | Le moteur pour la durée du tick et l’EDT pour l’affichage | `volatile` |
+| `Simulation.paused` | L’EDT lors d’un clic sur Pause ou Reprendre | Le moteur dans `run()` et l’EDT pour le bouton | `volatile` |
+
+## 7.6 Pourquoi `volatile` suffit pour le snapshot
+
+Le moteur construit un `Snapshot` complet avant de le publier dans le champ `volatile`.
+Quand l’interface lit cette référence, elle voit aussi les données préparées avant la publication.
+Comme le contenu est immuable, elle peut finir de l’afficher même si le moteur publie le tick suivant.
+Sans `volatile`, elle pourrait continuer à lire une ancienne référence. Si le contenu était modifiable,
+elle pourrait lire un mélange de données de deux ticks.
+
+## 8.1 Pourquoi garder une image de la ville ?
+
+Les routes, les lignes et les arrêts restent fixes. `MapRenderer.render()` les dessine dans une image
+que `SimulationPanel.paintComponent()` réutilise tant que le panneau garde la même taille.
+Seuls les véhicules et les clients en attente sont redessinés par-dessus. Redessiner 1 000 tronçons
+60 fois par seconde demanderait 60 000 tracés par seconde et risquerait de ralentir l’affichage.
+
+## 8.2 Le mouvement entre deux ticks
+
+À 20 ticks par seconde, le moteur met à jour les positions toutes les 50 ms.
+Entre deux ticks, `SimulationPanel.drawVehicles()` calcule la fraction de temps écoulée depuis
+la publication du snapshot avec `alpha = (System.nanoTime() - snapshot.publishedAtNanos()) / snapshot.tickPeriodNanos()`.
+La division se fait en `double` et `Math.clamp()` limite le résultat entre 0 et 1.
+Après 25 ms, `alpha` vaut 0,5. Le véhicule est dessiné à mi-chemin entre sa position précédente
+et sa position actuelle, ce qui rend le mouvement plus fluide.
+
+## 8.3 Le rafraîchissement du tableau de bord
+
+Le constructeur de `DashboardPanel` appelle `refresh()` une première fois. Ensuite, le `Timer` Swing
+créé dans `MainWindow` appelle `dashboard.refresh()` sur l’EDT toutes les 16 ms environ, soit près de
+60 fois par seconde. L’affichage peut donc se rafraîchir plusieurs fois pendant un même tick.
+
+## 8.4 Ajouter une statistique à l’écran
+
+Pour afficher la plus longue attente, `Metrics.recordBoarding()` met à jour le record à chaque montée.
+À la fin du tick, `Snapshot.capture()` lit `metrics.longestWaitMinutes()` et place cette valeur dans
+`Snapshot.Stats`. Enfin, `StudentPanel.refresh()` récupère `snapshot.stats()` et appelle `longestWait()`
+pour afficher le résultat dans « Vos fonctionnalités ». Une nouvelle statistique suivrait le même chemin.

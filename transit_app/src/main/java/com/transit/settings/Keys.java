@@ -38,6 +38,15 @@ final class Keys {
         return raw;
     }
 
+    Settings.UberDispatch uberDispatch(String key) {
+        String value = raw(key);
+        return switch (value) {
+            case "nearest" -> Settings.UberDispatch.NEAREST;
+            case "fifo" -> Settings.UberDispatch.FIFO;
+            default -> throw new IllegalArgumentException(key + " = " + value + " : valeurs possibles : nearest, fifo");
+        };
+    }
+
     private String raw(String key) {
         String value = properties.getProperty(key);
         if (value == null || value.isBlank()) {

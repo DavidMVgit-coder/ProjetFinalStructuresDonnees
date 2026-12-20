@@ -27,7 +27,9 @@ public record Settings(long seed, City city, Fleet fleet, Customers customers, F
         public static final String GRID = "damier";
     }
 
-    public record Fleet(int busesPerLine, int busCapacity, int ubers) {
+    public enum UberDispatch { NEAREST, FIFO }
+
+    public record Fleet(int busesPerLine, int busCapacity, int ubers, UberDispatch uberDispatch) {
     }
 
     /**
@@ -97,7 +99,8 @@ public record Settings(long seed, City city, Fleet fleet, Customers customers, F
                 new Fleet(
                         (int) keys.integer("fleet.busesPerLine", 1, 10),
                         (int) keys.integer("fleet.busCapacity", 1, 100),
-                        (int) keys.integer("fleet.ubers", 0, 100)),
+                        (int) keys.integer("fleet.ubers", 0, 100),
+                        keys.uberDispatch("fleet.uberDispatch")),
                 new Customers(
                         keys.decimal("customers.perMinute", 0, 100),
                         (int) keys.integer("customers.spawnEveryTicks", 1, 600),

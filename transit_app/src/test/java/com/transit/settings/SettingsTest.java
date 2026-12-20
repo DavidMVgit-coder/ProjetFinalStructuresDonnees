@@ -21,7 +21,21 @@ class SettingsTest {
         Settings settings = Settings.defaults();
         assertEquals(42, settings.seed());
         assertEquals(5, settings.fleet().busCapacity());
+        assertEquals(Settings.UberDispatch.NEAREST, settings.fleet().uberDispatch());
         assertEquals(0.4, settings.customers().terminusShare());
+    }
+
+    @Test
+    void aScenarioCanSelectFifoDispatch(@TempDir Path dir) throws IOException {
+        Path scenario = Files.writeString(dir.resolve("s.properties"), "fleet.uberDispatch = fifo\n");
+        assertEquals(Settings.UberDispatch.FIFO, Settings.load(scenario).fleet().uberDispatch());
+    }
+
+    @Test
+    void unknownUberDispatchIsRefusedWithTheKeyName(@TempDir Path dir) throws IOException {
+        Path scenario = Files.writeString(dir.resolve("s.properties"), "fleet.uberDispatch = random\n");
+        var error = assertThrows(IllegalArgumentException.class, () -> Settings.load(scenario));
+        assertTrue(error.getMessage().contains("fleet.uberDispatch"), error.getMessage());
     }
 
     @Test
