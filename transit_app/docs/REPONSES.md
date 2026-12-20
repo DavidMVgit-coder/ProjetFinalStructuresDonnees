@@ -80,6 +80,11 @@ Sur ces essais, FIFO réduit de 106,1 minutes l’attente du client le plus anci
 mais augmente de 3,5 minutes l’attente moyenne avant la montée. La priorité aux demandes les plus
 anciennes peut obliger un Uber à rouler plus loin pour aller chercher son prochain client.
 
+### Test individuel (`agent/UberRequestsTest`)
+
+- **`fifoClaimsThreeCustomersInArrivalOrderEvenWhenTheListIsShuffled`** — Même si la liste est mélangée, `claimOldest()` réserve les trois clients dans leur ordre d'arrivée.
+- **Cas limite** — Après les trois réservations, la file est vide et le quatrième appel à `claimOldest()` renvoie `null`.
+
 ## Q9. Interroger la ville en SQL — *JDBC : `SELECT`, `JOIN`, `GROUP BY`, `ORDER BY`*
 
 **Membre :** David Martinez
@@ -119,7 +124,7 @@ En mémoire Java, c'est O(L) : un `record` par ligne.
 **Membre** — Michael (2591398-MichMV)
 
 **Code** — `engine/Event`, `engine/EventLog`, `agent/Customer`, `engine/Simulation`, `engine/Snapshot`,
-`ui/StudentPanel` et `ui/DashboardPanel`. Tests dans `engine/EventLogTest`.
+`ui/StudentPanel` et `ui/DashboardPanel`.
 
 ### Réponse
 
