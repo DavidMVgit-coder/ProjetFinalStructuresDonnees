@@ -23,8 +23,7 @@ import javax.swing.JPanel;
 class DashboardPanel extends JPanel {
 
     private static final int START_HOUR = 6;
-    /** Taille du tableau de bord ; plus haut que l'écran, il défile. */
-    private static final int WIDTH = 300, HEIGHT = 900;
+    private static final int WIDTH = 300, MIN_HEIGHT = 900;
     private static final int[] SPEEDS = {1, 4, 16};
 
     private final Simulation simulation;
@@ -52,7 +51,6 @@ class DashboardPanel extends JPanel {
     DashboardPanel(Simulation simulation) {
         this.simulation = simulation;
         this.fares = new FaresSection(simulation.fares());
-        setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setBackground(Palette.PANEL);
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
@@ -97,6 +95,12 @@ class DashboardPanel extends JPanel {
         add(student);
         add(Box.createVerticalGlue());
         refresh();
+    }
+
+    /** Le défilement doit atteindre le dernier événement, même si le texte occupe plusieurs lignes. */
+    @Override
+    public Dimension getPreferredSize() {
+        return new Dimension(WIDTH, Math.max(MIN_HEIGHT, super.getPreferredSize().height));
     }
 
     private JPanel controls() {
