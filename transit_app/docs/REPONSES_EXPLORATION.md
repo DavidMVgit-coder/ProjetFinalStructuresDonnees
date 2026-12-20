@@ -106,3 +106,31 @@ les bus une fois **tous** déplacés. La phase 4 modifie la liste `customers`, u
 n'est pas faite pour être modifiée par plusieurs threads, et le snapshot doit être pris une fois
 tout le tick terminé. Chaque `parallelStream().forEach` attend la fin de tous ses éléments avant
 de passer à la suite, ce qui sépare les phases.
+
+## 1.3 Arrêt, correspondance, terminus
+
+- **Arrêt** : intersection où au moins une ligne s'arrête (`isStop`).
+- **Correspondance** : arrêt desservi par 2 lignes ou plus (`isTransferStop`).
+- **Terminus** : premier ou dernier nœud d'une ligne (`terminals`).
+
+## 2.2 Scénarios lus comme ressources
+
+`Resources.open` utilise `getResourceAsStream` : le fichier est cherché dans le classpath, pas dans
+le dossier de travail. Avec le bouton Play, le dossier de travail peut changer, mais la ressource est
+toujours trouvée (même dans un `.jar`).
+
+## 3.1 La `PriorityQueue` de `ShortestPath.find`
+
+Elle donne toujours le nœud le moins cher à explorer en premier. Chaque `Entry` contient un nœud
+et le coût total pour l'atteindre depuis une source.
+
+## 4.3 `Ride` est `sealed`
+
+`Ride` n'autorise que `BusRide` et `UberRide`. Le compilateur le sait, donc le `switch` de
+`Snapshot` (création des `CustomerView`) n'a pas besoin de `default` et signale un cas oublié.
+
+## 6.2 `LongAdder` ou `AtomicLong`
+
+Beaucoup de threads incrémentent, l'interface lit rarement : `LongAdder` répartit les écritures sur
+plusieurs cellules, sans répéter un CAS qui échoue. `AtomicLong` est meilleur quand on lit souvent ou
+qu'il faut un `compareAndSet`/`accumulateAndGet`, comme `longestWaitTicks` dans `Metrics`.
