@@ -29,11 +29,30 @@ Seule exception : `neighbors(id)` renvoie le tableau interne, que l'appelant ne 
 - **Correspondance** : arrêt desservi par 2 lignes ou plus (`isTransferStop`).
 - **Terminus** : premier ou dernier nœud d'une ligne (`terminals`).
 
+## 1.4 Nombre de nœuds et degré du nœud 0
+
+Avec le scénario `defaut`, on a placé un point d’arrêt à la fin du constructeur de `CityMap`.
+`nodes.size()` vaut **811** et `neighbors[0].length` vaut **5**. Le nœud 0 a donc 5 voisins.
+
+## 2.1 Chargement du scénario `gros-bus`
+
+1. Au clic sur « Lancer », `ScenarioChooser.choose()` appelle `Scenarios.load("gros-bus")`.
+2. `Scenarios.load()` ouvre `gros-bus.properties` avec `Resources.open()`.
+3. `Settings.withOverrides()` lit les valeurs de `src/main/resources/simulation.properties`,
+   puis applique celles du scénario. Seule la capacité change, de 5 à 40 places par bus.
+4. `Settings.from()` vérifie les valeurs avec `Keys` et crée les réglages.
+
 ## 2.2 Scénarios lus comme ressources
 
 `Resources.open` utilise `getResourceAsStream` : le fichier est cherché dans le classpath, pas dans
 le dossier de travail. Avec le bouton Play, le dossier de travail peut changer, mais la ressource est
 toujours trouvée (même dans un `.jar`).
+
+## 2.3 Un bus sans place
+
+On a lancé un scénario avec `fleet.busCapacity = 0`. `Keys.check()` a bloqué le démarrage
+avec le message `fleet.busCapacity = 0 : hors plage [1 .. 100]`. On sait tout de suite quelle
+valeur corriger au lieu de chercher pourquoi aucun client ne monte dans le bus.
 
 ## 3.1 La `PriorityQueue` de `ShortestPath.find`
 
@@ -176,6 +195,14 @@ Beaucoup de threads incrémentent, l'interface lit rarement : `LongAdder` répar
 plusieurs cellules, sans répéter un CAS qui échoue. `AtomicLong` est meilleur quand on lit souvent ou
 qu'il faut un `compareAndSet`/`accumulateAndGet`, comme `longestWaitTicks` dans `Metrics`.
 
+## 6.3 Expérience avec les compteurs en parallèle
+
+Avec `LongAdder`, `MetricsRaceTest` et `BoardingRaceTest` passent. Dans une copie, on a remplacé
+`delivered` par un `long`. Le test `noLostUpdates()` a compté **631 320 arrivées sur 800 000**.
+Deux threads peuvent lire le même nombre et écrire le même résultat avec `delivered++`.
+`BoardingRaceTest` passe toujours, car `Bus` garde son `AtomicInteger` pour les places.
+En revenant au `LongAdder`, on retrouve les 800 000 arrivées.
+
 ## 7.1 Les 4 phases d'un tick
 
 `Simulation.tick()` incrémente `tick`, puis :
@@ -218,11 +245,13 @@ Si le rythme reste sous la cible hors pause, la simulation avance plus lentement
 
 ## 7.4 Les threads qui exécutent le code des clients
 
-Pendant 40 ticks du scénario `stress-test` lancé sans fenêtre avec le débogueur Java, le point d’arrêt
-sur `Customer.update()` ne s’est jamais déclenché. Dans cette version, `Simulation.tick()` appelle
-directement `getOffIfArrived()` puis `boardIfPossible()`. Les points d’arrêt sur ces deux méthodes ont été atteints par
-`simulation-engine` et par les threads `ForkJoinPool.commonPool-worker-1` à `worker-5`.
-Les threads `main` et `AWT-EventQueue-0` étaient aussi présents. Ce dernier s’occupait de l’interface Swing.
+On a lancé `stress-test` sans fenêtre pendant 40 ticks. Le débogueur affichait `main`,
+`simulation-engine` et quatre threads nommés `simulation-worker`.
+
+Le point d’arrêt sur `Customer.update()` ne s’est jamais déclenché. Dans `Simulation.tick()`,
+le moteur utilise `inParallel()` pour répartir le travail entre les quatre threads.
+Les points d’arrêt ont confirmé que ce sont eux qui exécutent `getOffIfArrived()` pour les
+descentes, puis `boardIfPossible()` pour les montées.
 
 ## 7.5 Les données partagées
 
@@ -275,6 +304,24 @@ Pour afficher la plus longue attente, `Metrics.recordBoarding()` met à jour le 
 `Snapshot.Stats`. Enfin, `StudentPanel.refresh()` récupère `snapshot.stats()` et appelle `longestWait()`
 pour afficher le résultat dans « Vos fonctionnalités ». Une nouvelle statistique suivrait le même chemin.
 
+## 9.1 L’espacement des intersections
+
+En mode organique, `RoadLayout.sampleIntersections()` essaie 30 000 positions au hasard.
+Il rejette tout point trop proche d’une intersection déjà retenue. La distance minimale,
+fixée à 150 pixels par défaut dans `city.intersectionSpacing`, empêche les amas.
+
+## 9.2 Les routes et les tests de la carte
+
+`RoadLayout.gabrielGraph()` relie A et B si aucune autre intersection ne se trouve
+strictement à l’intérieur du cercle de diamètre AB.
+
+Dans `MapGeneratorTest`, on vérifie les deux types de villes.
+
+- `graphIsConnected()` part du nœud 0 et parcourt les voisins en largeur avec `reachableFrom()`.
+  Le nombre de nœuds visités doit être égal à `map.nodeCount()`.
+- `roadsNeverCrossOutsideIntersections()` compare les tronçons qui n’ont aucun sommet en commun.
+  `properlyIntersect()` utilise les produits vectoriels pour vérifier qu’ils ne se croisent pas.
+
 ## 9.3 Régénération de `transit.db`
 
 `MapStore.loadOrGenerate` calcule une **empreinte** : `"v" + SCHEMA_VERSION + " seed=" + seed + " " + city`
@@ -292,3 +339,39 @@ tick doit durer moins de 50 ms (20 ticks/s), et les clients sont évalués en pa
 threads. Lire la base à chaque voisin ou à chaque trajet ralentirait tout et demanderait de gérer
 des connexions partagées entre threads. Comme la ville ne change pas pendant la simulation, la RAM
 suffit : « SQLite pour le froid, la RAM pour le chaud ».
+
+## 10.1 Les dépendances entre les neuf paquetages
+
+Une flèche signifie « utilise ».
+
+```mermaid
+flowchart TD
+    ui --> engine & agent & trip & model & settings
+    engine --> agent & metrics & trip & model & settings
+    agent --> metrics & trip & model
+    metrics --> model
+    trip --> graph & model & settings
+    map --> graph & model & settings
+```
+
+Aucune flèche ne pointe vers `ui` parce que le moteur publie un `Snapshot` que l’interface
+vient lire. On peut donc tester `Simulation` sans ouvrir de fenêtre.
+
+## 10.2 Deux classes à comparer
+
+`Fares` est facile à lire. Ses méthodes sont courtes et leurs noms précisent les unités.
+Par exemple, `uberRideCents()` renvoie le prix d’une course en cents.
+
+`Customer` est plus difficile à suivre, car elle gère les déplacements, les paiements et le journal.
+Pour respecter la règle « une classe = une idée », on pourrait séparer la facturation du trajet.
+
+## 10.3 Ajouter des vélos en libre-service
+
+On ajouterait `BikeRide` aux trajets permis par `Ride`. `TripPlanner` calculerait le chemin
+entre deux stations avec `Roads.fastestRoute()`.
+
+Une classe `BikeStation` gérerait les vélos et les places libres. `Customer` emprunterait
+un vélo, se déplacerait avec `Movement`, puis rendrait le vélo à destination.
+
+`CustomerSpawner` proposerait ces trajets et `Fares` calculerait le prix. On ajouterait aussi
+le mode vélo à `CustomerView.Mode` et à `Snapshot.view()` pour afficher les cyclistes.

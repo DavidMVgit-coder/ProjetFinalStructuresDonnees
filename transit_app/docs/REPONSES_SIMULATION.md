@@ -2,7 +2,7 @@
 
 ## Fiche d’expérience
 
-Les deux simulations ont tourné de 6 h à 16 h à vitesse ×16, avec la graine 42, 5 Uber et la stratégie `nearest`. Les relevés viennent des mêmes données que le tableau de bord (`Snapshot`), sans ouvrir la fenêtre. Le rythme du moteur est la moyenne sur les 10 heures simulées.
+On a relevé les résultats à 16 h, après 10 heures simulées à vitesse ×16 avec la graine 42. Les quatre premiers scénarios utilisent 5 Uber avec la stratégie `nearest`. Le dernier fonctionne sans Uber. Les chiffres viennent du `Snapshot` utilisé par le tableau de bord.
 
 | Scénario | Heure simulée | En attente (bus / Uber) | Bus FULL | Attente moyenne | Trajet porte-à-porte | Prix moyen d’un trajet | Rythme du moteur en ×16 |
 |---|---|---|---|---|---|---|---|
@@ -10,6 +10,7 @@ Les deux simulations ont tourné de 6 h à 16 h à vitesse ×16, avec la graine 
 | `flotte-uber` | 16 h | 15 / 147 | 0 | 51,2 min | 120,1 min | 10,26 $ | 320 ticks/s |
 | `ville-dense` | 16 h | 31 / 0 | 2 | 27,5 min | 89,0 min | 5,76 $ | 320 ticks/s |
 | `grande-ville` | 16 h | 75 / 1 | 0 | 25,3 min | 98,6 min | 4,17 $ | 320 ticks/s |
+| `grand-ville-pas-uber` | 16 h | 2 578 / 0 | 3 | 49,2 min | 171,6 min | 3,50 $ | 320 ticks/s |
 
 Le moteur enregistre l’attente à chaque montée. Les 51,2 minutes de moyenne excluent donc l’attente en cours des 147 clients qui attendent encore un Uber à 16 h.
 
@@ -69,6 +70,22 @@ Avec 2 bus par ligne, le problème est la **fréquence**, pas la capacité.
 
 **Comment le mesurer ?** Par l’attente moyenne et la durée porte-à-porte, pas par le nombre de places. On peut y ajouter le taux d’occupation des bus.
 
+## Scénario personnalisé `grand-ville-pas-uber`
+
+**Comment changent l’attente et les files par rapport à `grande-ville` ?**
+
+L’attente moyenne passe de 25,3 à 49,2 minutes. À 16 h, 2 578 clients attendent un bus contre 75 dans `grande-ville`. À l’arrêt 224 seulement, on compte 200 personnes.
+
+On ne peut pas expliquer cet écart par la seule absence d’Uber. La ville est aussi plus grande et la demande est multipliée par 10, alors que le nombre de lignes passe de 8 à 20.
+
 ## Limite du modèle — Absence de marche à pied
 
 Dans `CustomerSpawner.offNetworkTrip()`, un client hors réseau prend un Uber pour tout le trajet, même si un arrêt est à deux minutes à pied. Le modèle peut donc surestimer le nombre d’Uber nécessaires. On pourrait permettre au client de marcher jusqu’à un arrêt proche et comparer le temps total à pied et en bus avec celui du trajet en Uber.
+
+## Limite du modèle — Absence de circulation
+
+Dans `Movement.step()`, un véhicule met toujours une minute à parcourir un tronçon. On risque donc de sous-estimer la durée des trajets à l’heure de pointe. On pourrait ralentir les véhicules sur les tronçons les plus fréquentés.
+
+## Limite du modèle — Itinéraire fixe
+
+Quand un bus est plein, le client attend le prochain bus de la même ligne. Les files peuvent donc être plus longues qu’en réalité. On pourrait proposer un autre itinéraire après le passage d’un bus plein.
