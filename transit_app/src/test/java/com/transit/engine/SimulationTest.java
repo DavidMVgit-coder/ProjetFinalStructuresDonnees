@@ -11,6 +11,8 @@ import com.transit.model.Time;
 
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -72,9 +74,13 @@ class SimulationTest {
         assertEquals(0, simulation.snapshot().tick());
     }
 
-    @Test
-    void rushHourNeverOverfillsBusesAndAccountsForEveryCustomer() {
-        Simulation simulation = new Simulation(map, SETTINGS);
+    /** Q13 : 3 tranches inégales (5 Uber), 1 seule tâche, ou plus de threads que d'Uber. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3, 8})
+    void rushHourNeverOverfillsBusesAndAccountsForEveryCustomer(int workerThreads) {
+        Settings settings = new Settings(SETTINGS.seed(), SETTINGS.city(), SETTINGS.fleet(), SETTINGS.customers(),
+                SETTINGS.fares(), SETTINGS.ticksPerSecond(), workerThreads);
+        Simulation simulation = new Simulation(map, settings);
         simulation.spawner().setRushHour(true);
         boolean sawFullBus = false;
         for (int i = 0; i < 5_000; i++) {
