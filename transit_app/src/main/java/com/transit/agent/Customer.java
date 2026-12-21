@@ -30,7 +30,8 @@ public final class Customer implements Agent {
         /** Réservé par un Uber qui est en route. */
         ASSIGNED,
         IN_TRANSIT,
-        ARRIVED
+        ARRIVED,
+        GAVE_UP
     }
 
     private final int id;
@@ -109,6 +110,16 @@ public final class Customer implements Agent {
             bus = null;
             finishRide(currentTick);
         }
+    }
+
+    public boolean abandonIfStillWaiting() {
+        if (state.compareAndSet(State.WAITING, State.GAVE_UP)) {
+            metrics.recordAbandonment();
+
+            return true;
+        }
+
+        return false;
     }
 
     // ------------------------------------------------------------------ piloté par un Uber

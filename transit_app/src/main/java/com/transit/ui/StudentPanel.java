@@ -46,6 +46,7 @@ class StudentPanel extends JPanel {
         // FAIT Q3 : taux d'occupation moyen des bus et bus le plus chargé
         lines.add(busesOccupation(snapshot.stats()));
         // TODO Q8 : nombre de clients qui ont abandonné
+        lines.add(customersAbandonment(snapshot.stats()));
         // TODO Q9 : statistiques des lignes calculées en SQL (ou dans la console)
         // TODO Q10 : nombre d'intersections dans la zone de K minutes autour de l'arrêt le plus desservi
         // TODO Q11 : les 10 derniers événements, le plus récent en haut
@@ -60,6 +61,10 @@ class StudentPanel extends JPanel {
         return String.format("Occupation moyenne : %.0f %% — plus chargé : %s (%d/%d)",
                 stats.averageBusOccupation(), stats.busWithHighestOccupation().id(),
                 stats.busWithHighestOccupation().passengers(), stats.busWithHighestOccupation().capacity());
+    }
+
+    private static String customersAbandonment(Snapshot.Stats stats) {
+        return String.format("Clients qui ont abandonnés : %d", stats.abandoned());
     }
 
     /** Du HTML de largeur fixe : Swing passe alors à la ligne au lieu de couper le texte. */

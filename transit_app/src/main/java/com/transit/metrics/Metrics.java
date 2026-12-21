@@ -15,6 +15,7 @@ public final class Metrics {
     private final LongAdder spawned = new LongAdder();
     private final LongAdder boarded = new LongAdder();
     private final LongAdder delivered = new LongAdder();
+    private final LongAdder abandoned = new LongAdder();
     private final LongAdder totalWaitTicks = new LongAdder();
     private final LongAdder totalTripTicks = new LongAdder();
     private final LongAdder transfers = new LongAdder();
@@ -64,6 +65,10 @@ public final class Metrics {
         transfers.increment();
     }
 
+    public void recordAbandonment() {
+        abandoned.increment();
+    }
+
     public long spawned() {
         return spawned.sum();
     }
@@ -74,6 +79,10 @@ public final class Metrics {
 
     public long delivered() {
         return delivered.sum();
+    }
+
+    public long abandoned() {
+        return abandoned.sum();
     }
 
     /** Attente moyenne à un arrêt avant chaque montée, en minutes simulées. */
