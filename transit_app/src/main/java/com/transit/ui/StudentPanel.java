@@ -47,8 +47,10 @@ class StudentPanel extends JPanel {
         lines.add(longestWait(snapshot.stats()));
         // FAIT Q2 : clients en attente, ligne par ligne
         addWaitingByLine(lines, snapshot.waitingByLine());
-        // TODO Q3 : taux d'occupation moyen des bus et bus le plus chargé
-        // TODO Q8 : nombre de clients qui ont abandonné
+        // FAIT Q3 : taux d'occupation moyen des bus et bus le plus chargé
+        lines.add(busesOccupation(snapshot.stats()));
+        // FAIT Q8 : nombre de clients qui ont abandonné
+        lines.add(customersAbandonment(snapshot.stats()));
         // FAIT Q9 : affiché dans la console au démarrage (voir Main et map/CityReport)
         // TODO Q10 : nombre d'intersections dans la zone de K minutes autour de l'arrêt le plus desservi
         // FAIT Q11 : les 10 derniers événements, le plus récent en haut
@@ -58,6 +60,16 @@ class StudentPanel extends JPanel {
 
     private static String longestWait(Snapshot.Stats stats) {
         return String.format("Plus longue attente : %.0f min", stats.longestWaitMinutes());
+    }
+
+    private static String busesOccupation(Snapshot.Stats stats) {
+        return String.format("Occupation moyenne : %.0f %% — plus chargé : %s (%d/%d)",
+                stats.averageBusOccupation(), stats.busWithHighestOccupation().id(),
+                stats.busWithHighestOccupation().passengers(), stats.busWithHighestOccupation().capacity());
+    }
+
+    private static String customersAbandonment(Snapshot.Stats stats) {
+        return String.format("Clients qui ont abandonnés : %d", stats.abandoned());
     }
 
     private static void addWaitingByLine(List<String> lines, Map<Integer, Integer> waitingByLine) {

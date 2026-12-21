@@ -13,9 +13,7 @@ import com.transit.trip.Fares;
 import com.transit.trip.Ride;
 import com.transit.trip.TripPlanner;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
+import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -49,6 +47,7 @@ public final class Simulation implements Runnable {
     private final List<Bus> buses = new ArrayList<>();
     private final List<Uber> ubers = new ArrayList<>();
     private final List<Customer> customers = new ArrayList<>();
+    private final PriorityQueue<Customer> customersWaiting;
     private final BusStops busStops = new BusStops();
     private final Metrics metrics = new Metrics();
     private final EventLog eventLog = new EventLog();
@@ -85,6 +84,7 @@ public final class Simulation implements Runnable {
         }
         TripPlanner planner = new TripPlanner(map, settings.customers().transferMinutes());
         spawner = new CustomerSpawner(map, planner, random, settings.customers());
+        customersWaiting = new PriorityQueue<>(Comparator.comparingLong(Customer::waitingSince));
         publishSnapshot();
     }
 
@@ -150,12 +150,36 @@ public final class Simulation implements Runnable {
         inParallel(customers, c -> c.boardIfPossible(now));
 
         // 4. Bilan (un par un)
-        // TODO Q8 (★★) : retirer les clients qui abandonnent, avec une PriorityQueue triée par échéance — voir docs/QUESTIONS.md
+        // FAIT Q8 (★★) : retirer les clients qui abandonnent, avec une PriorityQueue triée par échéance — voir docs/QUESTIONS.md
+        while (true) {
+            Customer customer = customersWaiting.peek();
+
+            if (customer == null) {
+                break;
+            }
+
+            if (customer.state() != Customer.State.WAITING) {
+                customersWaiting.poll();
+
+                continue;
+            }
+
+            if (tick - customer.waitingSince() >= spawner.patienceTicks() && customer.abandonIfStillWaiting()) {
+                customersWaiting.poll();
+            } else {
+                break;
+            }
+        }
         // FAIT Q11 (★★★) : vider le journal des événements (ConcurrentLinkedQueue) et garder les 10 derniers — voir docs/QUESTIONS.md
         eventLog.drain();
         customers.removeIf(c -> c.state() == Customer.State.ARRIVED);
+        customers.removeIf(c -> c.state() == Customer.State.GAVE_UP);
         for (List<Ride> trip : spawner.nextTrips()) {
-            customers.add(new Customer(nextCustomerId++, trip, tick, busStops, metrics, fares, eventLog));
+            Customer customer = new Customer(nextCustomerId++, trip, tick, busStops, metrics, fares);
+
+            customers.add(customer);
+            customersWaiting.add(customer);
+
             metrics.recordSpawn();
         }
         publishSnapshot();

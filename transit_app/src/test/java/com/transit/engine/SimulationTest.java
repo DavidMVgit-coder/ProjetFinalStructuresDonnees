@@ -1,5 +1,6 @@
 package com.transit.engine;
 
+import com.transit.settings.Scenarios;
 import com.transit.settings.Settings;
 import com.transit.model.TestMaps;
 import com.transit.agent.Bus;
@@ -9,6 +10,10 @@ import com.transit.map.MapGenerator;
 import com.transit.model.CityMap;
 import com.transit.model.Time;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SimulationTest {
 
     private static final Settings SETTINGS = Settings.defaults();
+    private static final Settings SETTINGS_GROS_BUS = Scenarios.load("gros-bus");
+    private static final int TICKS_SIMULATION = 5_000;
 
     private final CityMap map = TestMaps.defaultCity();
 
@@ -121,5 +128,61 @@ class SimulationTest {
         assertTrue(busyUberTicks > 0, "no Uber ever carried a customer");
         assertTrue(simulation.snapshot().waiting().stream().allMatch(c ->
                 c.mode() == CustomerView.Mode.BUS ? c.line() > 0 : c.line() == 0));
+    }
+
+    @Test
+    void averageBusOccupationIsBetweenZeroAnd100() {
+        final double MAX_AVERAGE_BUSES_OCCUPATION = 100.0;
+        final double MIN_AVERAGE_BUSES_OCCUPATION = 0.0;
+
+        Simulation simulation = new Simulation(map, SETTINGS);
+
+        List<Double> averageBusesOccupationByTicksList = new ArrayList<>();
+
+        for (int i = 0; i < TICKS_SIMULATION; i++) {
+            simulation.tick();
+            averageBusesOccupationByTicksList.add(simulation.snapshot().stats().averageBusOccupation());
+        }
+
+        double maxAverageBusesOccupationSimulation = Collections.max(averageBusesOccupationByTicksList);
+        double minAverageBusesOccupationSimulation = Collections.min(averageBusesOccupationByTicksList);
+
+        assertTrue(
+                maxAverageBusesOccupationSimulation <= MAX_AVERAGE_BUSES_OCCUPATION,
+                String.format("The maximum average buses occupation is over %.0f %%", MAX_AVERAGE_BUSES_OCCUPATION)
+        );
+        assertTrue(
+                minAverageBusesOccupationSimulation >= MIN_AVERAGE_BUSES_OCCUPATION,
+                String.format("The minimum average buses occupation is under %.0f %%", MIN_AVERAGE_BUSES_OCCUPATION)
+        );
+    }
+
+    @Test
+    void defaultSimulationAverageBusesOccupationIsGreaterThanGrosBusSimulationAverageBusesOccupation() {
+        Simulation simulationDefault = new Simulation(map, SETTINGS);
+        Simulation simulationGrosBus = new Simulation(map, SETTINGS_GROS_BUS);
+
+        double averageAverageBusesOccupationSimulationDefault = 0;
+        double averageAverageBusesOccupationSimulationGrosBus = 0;
+
+        for (int i = 0; i < TICKS_SIMULATION; i++) {
+            simulationDefault.tick();
+            simulationGrosBus.tick();
+
+            averageAverageBusesOccupationSimulationDefault += simulationDefault.snapshot().stats().averageBusOccupation();
+            averageAverageBusesOccupationSimulationGrosBus += simulationGrosBus.snapshot().stats().averageBusOccupation();
+        }
+
+        averageAverageBusesOccupationSimulationDefault /= TICKS_SIMULATION;
+        averageAverageBusesOccupationSimulationGrosBus /= TICKS_SIMULATION;
+
+        assertTrue(
+                averageAverageBusesOccupationSimulationDefault > averageAverageBusesOccupationSimulationGrosBus,
+                String.format(
+                        "The average buses occupation in the simulation '%s' is equal or lesser than the average buses occupation in the simulation '%s'",
+                        "default",
+                        "gros-bus"
+                        )
+        );
     }
 }
