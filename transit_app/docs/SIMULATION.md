@@ -58,6 +58,7 @@ où chaque clé est aussi commentée).
 | `fares.uberBase` | 3.00 | 0 – 50 | Course Uber : montant de base (en $). |
 | `fares.uberPerMinute` | 0.60 | 0 – 10 | Course Uber : prix par minute simulée dans la voiture (en $). |
 | `engine.ticksPerSecond` | 20 | 1 – 200 | Ticks par seconde en ×1 (1 tick = 6 secondes simulées). |
+| `engine.workerThreads` | 4 | 1 – 64 | Threads du pool qui fait agir Uber et clients en parallèle (Q13). |
 
 Changer une clé `city.*` ou `seed` régénère la carte au lancement suivant (quelques dixièmes de seconde).
 
