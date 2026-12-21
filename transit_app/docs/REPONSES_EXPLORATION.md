@@ -1,56 +1,5 @@
 # Réponses aux questions d'exploration
 
-## 3.2 Entrées périmées dans `ShortestPath.find`
-
-Quand on trouve un chemin moins cher vers un nœud déjà dans la file, on ajoute une **nouvelle**
-entrée sans retirer l'ancienne. L'ancienne est alors périmée : son coût est plus grand que celui de
-`cost.get(node)`. On l'ignore quand elle sort (`head.cost() > cost.get(...)` → `continue`).
-Une `PriorityQueue` n'a pas d'opération pour baisser une priorité. `remove(objet)` coûte O(n), alors
-qu'ignorer une entrée en sortant coûte O(1). Le prix à payer : la file peut contenir plusieurs entrées
-pour un même nœud.
-
-## 4.4 Les tarifs en cents dans un `long`
-
-Un `double` ne représente pas exactement la plupart des montants décimaux (0,10 $, 0,60 $…). Les
-erreurs d'arrondi s'additionnent : en Java, additionner `0.1` dix fois donne `0.9999999999999999`
-et non `1.0`. Les revenus, qui cumulent des milliers de courses, finiraient faux, et une égalité
-comme `total == 1.0` échouerait. En cents dans un `long`, chaque addition est exacte. On arrondit
-une seule fois, à la conversion (`Fares.cents` et `uberRideCents`, avec `Math.round`).
-
-## 9.3 Régénération de `transit.db`
-
-`MapStore.loadOrGenerate` calcule une **empreinte** : `"v" + SCHEMA_VERSION + " seed=" + seed + " " + city`
-(le `toString` du record `Settings.City`). Elle est comparée à celle qui est rangée dans la table
-`meta`. Si elles diffèrent, la carte est régénérée et réenregistrée. C'est le cas si le fichier
-n'existe pas, s'il n'a pas de table `meta`, ou si la version du schéma, la graine ou une clé `city.*`
-a changé. Sinon, la carte est seulement lue dans la base.
-
-## 3.4 Complexité de `ShortestPath.find`
-
-Soit V nœuds et E pas. Chaque pas peut ajouter une entrée dans la `PriorityQueue`, donc la file
-contient au plus V + E entrées. Chaque `add` et chaque `poll` coûtent O(log(V + E)). Le temps total est
-donc O((V + E) log V), car log E ≤ 2 log V. La mémoire est O(V + E) : les `HashMap` `cost` et `previous`, plus la file,
-qui garde aussi les entrées périmées. La recherche s'arrête dès la première cible : en pratique,
-elle explore souvent moins que tout le graphe.
-
-## 6.1 Pourquoi `compteur++` perd des mises à jour
-
-`compteur++` n'est pas une seule opération, mais trois étapes : **lire** la valeur, **ajouter 1**,
-**écrire** le résultat. Avec deux threads et `compteur = 5` : A lit 5, B lit 5, A écrit 6, B écrit 6.
-Il y a eu deux incréments, mais le compteur vaut 6 au lieu de 7 : l'incrément de A est perdu.
-Rien n'empêche un autre thread de passer entre la lecture et l'écriture. C'est pourquoi `Metrics`
-utilise des `LongAdder`, dont l'incrément est atomique.
-
-## 9.4 Aucun accès à SQLite pendant la simulation
-
-SQLite n'est utilisée qu'au démarrage, dans `Main` : `MapStore.loadOrGenerate` charge la ville
-en mémoire dans une `CityMap` immuable, puis `CityReport.print` fait les statistiques (Q9).
-Ensuite, le moteur ne lit que la `CityMap`. Un accès disque coûte des millisecondes, alors qu'un
-tick doit durer moins de 50 ms (20 ticks/s), et les clients sont évalués en parallèle sur plusieurs
-threads. Lire la base à chaque voisin ou à chaque trajet ralentirait tout et demanderait de gérer
-des connexions partagées entre threads. Comme la ville ne change pas pendant la simulation, la RAM
-suffit : « SQLite pour le froid, la RAM pour le chaud ».
-
 ## 1.1 Les voisins d'un nœud dans `CityMap`
 
 `CityMap.neighbors` est un `int[][]` : la case `neighbors[id]` est un tableau qui contient les
@@ -65,6 +14,72 @@ Avec une `List<List<Integer>>`, chaque voisin serait un objet `Integer` (boxing)
 `ArrayList` qui grossit au besoin, avec de la place perdue. Le `int[][]` prend moins de mémoire,
 il est plus rapide à parcourir (Dijkstra appelle `neighbors` des milliers de fois) et on ne peut
 pas y ajouter d'éléments après coup, ce qui va avec l'immuabilité de `CityMap`.
+
+## 1.3 Arrêt, correspondance, terminus
+
+- **Arrêt** : intersection où au moins une ligne s'arrête (`isStop`).
+- **Correspondance** : arrêt desservi par 2 lignes ou plus (`isTransferStop`).
+- **Terminus** : premier ou dernier nœud d'une ligne (`terminals`).
+
+## 1.4 Nombre de nœuds et degré du nœud 0
+
+Avec le scénario `defaut`, on a placé un point d’arrêt à la fin du constructeur de `CityMap`.
+`nodes.size()` vaut **811** et `neighbors[0].length` vaut **5**. Le nœud 0 a donc 5 voisins.
+
+## 2.1 Chargement du scénario `gros-bus`
+
+1. Au clic sur « Lancer », `ScenarioChooser.choose()` appelle `Scenarios.load("gros-bus")`.
+2. `Scenarios.load()` ouvre `gros-bus.properties` avec `Resources.open()`.
+3. `Settings.withOverrides()` lit les valeurs de `src/main/resources/simulation.properties`,
+   puis applique celles du scénario. Seule la capacité change, de 5 à 40 places par bus.
+4. `Settings.from()` vérifie les valeurs avec `Keys` et crée les réglages.
+
+## 2.2 Scénarios lus comme ressources
+
+`Resources.open` utilise `getResourceAsStream` : le fichier est cherché dans le classpath, pas dans
+le dossier de travail. Avec le bouton Play, le dossier de travail peut changer, mais la ressource est
+toujours trouvée (même dans un `.jar`).
+
+## 2.3 Un bus sans place
+
+On a lancé un scénario avec `fleet.busCapacity = 0`. `Keys.check()` a bloqué le démarrage
+avec le message `fleet.busCapacity = 0 : hors plage [1 .. 100]`. On sait tout de suite quelle
+valeur corriger au lieu de chercher pourquoi aucun client ne monte dans le bus.
+
+## 3.1 La `PriorityQueue` de `ShortestPath.find`
+
+Elle donne toujours le nœud le moins cher à explorer en premier. Chaque `Entry` contient un nœud
+et le coût total pour l'atteindre depuis une source.
+
+## 3.2 Entrées périmées dans `ShortestPath.find`
+
+Quand on trouve un chemin moins cher vers un nœud déjà dans la file, on ajoute une **nouvelle**
+entrée sans retirer l'ancienne. L'ancienne est alors périmée : son coût est plus grand que celui de
+`cost.get(node)`. On l'ignore quand elle sort (`head.cost() > cost.get(...)` → `continue`).
+Une `PriorityQueue` n'a pas d'opération pour baisser une priorité. `remove(objet)` coûte O(n), alors
+qu'ignorer une entrée en sortant coûte O(1). Le prix à payer : la file peut contenir plusieurs entrées
+pour un même nœud.
+
+## 3.4 Complexité de `ShortestPath.find`
+
+Soit V nœuds et E pas. Chaque pas peut ajouter une entrée dans la `PriorityQueue`, donc la file
+contient au plus V + E entrées. Chaque `add` et chaque `poll` coûtent O(log(V + E)). Le temps total est
+donc O((V + E) log V), car log E ≤ 2 log V. La mémoire est O(V + E) : les `HashMap` `cost` et `previous`, plus la file,
+qui garde aussi les entrées périmées. La recherche s'arrête dès la première cible : en pratique,
+elle explore souvent moins que tout le graphe.
+
+## 4.3 `Ride` est `sealed`
+
+`Ride` n'autorise que `BusRide` et `UberRide`. Le compilateur le sait, donc le `switch` de
+`Snapshot` (création des `CustomerView`) n'a pas besoin de `default` et signale un cas oublié.
+
+## 4.4 Les tarifs en cents dans un `long`
+
+Un `double` ne représente pas exactement la plupart des montants décimaux (0,10 $, 0,60 $…). Les
+erreurs d'arrondi s'additionnent : en Java, additionner `0.1` dix fois donne `0.9999999999999999`
+et non `1.0`. Les revenus, qui cumulent des milliers de courses, finiraient faux, et une égalité
+comme `total == 1.0` échouerait. En cents dans un `long`, chaque addition est exacte. On arrondit
+une seule fois, à la conversion (`Fares.cents` et `uberRideCents`, avec `Math.round`).
 
 ## 5.1 Le bus au terminus
 
@@ -135,6 +150,28 @@ opération. Le premier Uber obtient `true`. Le second obtient `false` et peut es
 `CustomerView` indique où le client attend, depuis quand et quel véhicule ou quelle ligne il attend.
 `Snapshot.capture()` regroupe ces données immuables à la fin du tick. Si l’interface lisait directement
 un bus pendant sa mise à jour, elle pourrait afficher sa nouvelle position avec son ancien nombre de passagers.
+
+## 6.1 Pourquoi `compteur++` perd des mises à jour
+
+`compteur++` n'est pas une seule opération, mais trois étapes : **lire** la valeur, **ajouter 1**,
+**écrire** le résultat. Avec deux threads et `compteur = 5` : A lit 5, B lit 5, A écrit 6, B écrit 6.
+Il y a eu deux incréments, mais le compteur vaut 6 au lieu de 7 : l'incrément de A est perdu.
+Rien n'empêche un autre thread de passer entre la lecture et l'écriture. C'est pourquoi `Metrics`
+utilise des `LongAdder`, dont l'incrément est atomique.
+
+## 6.2 `LongAdder` ou `AtomicLong`
+
+Beaucoup de threads incrémentent, l'interface lit rarement : `LongAdder` répartit les écritures sur
+plusieurs cellules, sans répéter un CAS qui échoue. `AtomicLong` est meilleur quand on lit souvent ou
+qu'il faut un `compareAndSet`/`accumulateAndGet`, comme `longestWaitTicks` dans `Metrics`.
+
+## 6.3 Expérience avec les compteurs en parallèle
+
+Avec `LongAdder`, `MetricsRaceTest` et `BoardingRaceTest` passent. Dans une copie, on a remplacé
+`delivered` par un `long`. Le test `noLostUpdates()` a compté **631 320 arrivées sur 800 000**.
+Deux threads peuvent lire le même nombre et écrire le même résultat avec `delivered++`.
+`BoardingRaceTest` passe toujours, car `Bus` garde son `AtomicInteger` pour les places.
+En revenant au `LongAdder`, on retrouve les 800 000 arrivées.
 
 ## 7.1 Les 4 phases d'un tick
 
@@ -234,3 +271,75 @@ Pour afficher la plus longue attente, `Metrics.recordBoarding()` met à jour le 
 À la fin du tick, `Snapshot.capture()` lit `metrics.longestWaitMinutes()` et place cette valeur dans
 `Snapshot.Stats`. Enfin, `StudentPanel.refresh()` récupère `snapshot.stats()` et appelle `longestWait()`
 pour afficher le résultat dans « Vos fonctionnalités ». Une nouvelle statistique suivrait le même chemin.
+
+## 9.1 L’espacement des intersections
+
+En mode organique, `RoadLayout.sampleIntersections()` essaie 30 000 positions au hasard.
+Il rejette tout point trop proche d’une intersection déjà retenue. La distance minimale,
+fixée à 150 pixels par défaut dans `city.intersectionSpacing`, empêche les amas.
+
+## 9.2 Les routes et les tests de la carte
+
+`RoadLayout.gabrielGraph()` relie A et B si aucune autre intersection ne se trouve
+strictement à l’intérieur du cercle de diamètre AB.
+
+Dans `MapGeneratorTest`, on vérifie les deux types de villes.
+
+- `graphIsConnected()` part du nœud 0 et parcourt les voisins en largeur avec `reachableFrom()`.
+  Le nombre de nœuds visités doit être égal à `map.nodeCount()`.
+- `roadsNeverCrossOutsideIntersections()` compare les tronçons qui n’ont aucun sommet en commun.
+  `properlyIntersect()` utilise les produits vectoriels pour vérifier qu’ils ne se croisent pas.
+
+## 9.3 Régénération de `transit.db`
+
+`MapStore.loadOrGenerate` calcule une **empreinte** : `"v" + SCHEMA_VERSION + " seed=" + seed + " " + city`
+(le `toString` du record `Settings.City`). Elle est comparée à celle qui est rangée dans la table
+`meta`. Si elles diffèrent, la carte est régénérée et réenregistrée. C'est le cas si le fichier
+n'existe pas, s'il n'a pas de table `meta`, ou si la version du schéma, la graine ou une clé `city.*`
+a changé. Sinon, la carte est seulement lue dans la base.
+
+## 9.4 Aucun accès à SQLite pendant la simulation
+
+SQLite n'est utilisée qu'au démarrage, dans `Main` : `MapStore.loadOrGenerate` charge la ville
+en mémoire dans une `CityMap` immuable, puis `CityReport.print` fait les statistiques (Q9).
+Ensuite, le moteur ne lit que la `CityMap`. Un accès disque coûte des millisecondes, alors qu'un
+tick doit durer moins de 50 ms (20 ticks/s), et les clients sont évalués en parallèle sur plusieurs
+threads. Lire la base à chaque voisin ou à chaque trajet ralentirait tout et demanderait de gérer
+des connexions partagées entre threads. Comme la ville ne change pas pendant la simulation, la RAM
+suffit : « SQLite pour le froid, la RAM pour le chaud ».
+
+## 10.1 Les dépendances entre les neuf paquetages
+
+Une flèche signifie « utilise ».
+
+```mermaid
+flowchart TD
+    ui --> engine & agent & trip & model & settings
+    engine --> agent & metrics & trip & model & settings
+    agent --> metrics & trip & model
+    metrics --> model
+    trip --> graph & model & settings
+    map --> graph & model & settings
+```
+
+Aucune flèche ne pointe vers `ui` parce que le moteur publie un `Snapshot` que l’interface
+vient lire. On peut donc tester `Simulation` sans ouvrir de fenêtre.
+
+## 10.2 Deux classes à comparer
+
+`Fares` est facile à lire. Ses méthodes sont courtes et leurs noms précisent les unités.
+Par exemple, `uberRideCents()` renvoie le prix d’une course en cents.
+
+`Customer` est plus difficile à suivre, car elle gère les déplacements, les paiements et le journal.
+Pour respecter la règle « une classe = une idée », on pourrait séparer la facturation du trajet.
+
+## 10.3 Ajouter des vélos en libre-service
+
+On ajouterait `BikeRide` aux trajets permis par `Ride`. `TripPlanner` calculerait le chemin
+entre deux stations avec `Roads.fastestRoute()`.
+
+Une classe `BikeStation` gérerait les vélos et les places libres. `Customer` emprunterait
+un vélo, se déplacerait avec `Movement`, puis rendrait le vélo à destination.
+
+`CustomerSpawner` proposerait ces trajets et `Fares` calculerait le prix. On ajouterait aussi
+le mode vélo à `CustomerView.Mode` et à `Snapshot.view()` pour afficher les cyclistes.
