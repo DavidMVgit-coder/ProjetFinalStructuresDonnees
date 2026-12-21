@@ -245,11 +245,13 @@ Si le rythme reste sous la cible hors pause, la simulation avance plus lentement
 
 ## 7.4 Les threads qui exécutent le code des clients
 
-Pendant 40 ticks du scénario `stress-test` lancé sans fenêtre avec le débogueur Java, le point d’arrêt
-sur `Customer.update()` ne s’est jamais déclenché. Dans cette version, `Simulation.tick()` appelle
-directement `getOffIfArrived()` puis `boardIfPossible()`. Les points d’arrêt sur ces deux méthodes ont été atteints par
-`simulation-engine` et par les threads `ForkJoinPool.commonPool-worker-1` à `worker-5`.
-Les threads `main` et `AWT-EventQueue-0` étaient aussi présents. Ce dernier s’occupait de l’interface Swing.
+On a lancé `stress-test` sans fenêtre pendant 40 ticks. Le débogueur affichait `main`,
+`simulation-engine` et quatre threads nommés `simulation-worker`.
+
+Le point d’arrêt sur `Customer.update()` ne s’est jamais déclenché. Dans `Simulation.tick()`,
+le moteur utilise `inParallel()` pour répartir le travail entre les quatre threads.
+Les points d’arrêt ont confirmé que ce sont eux qui exécutent `getOffIfArrived()` pour les
+descentes, puis `boardIfPossible()` pour les montées.
 
 ## 7.5 Les données partagées
 
