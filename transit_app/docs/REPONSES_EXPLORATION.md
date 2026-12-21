@@ -15,6 +15,14 @@ Avec une `List<List<Integer>>`, chaque voisin serait un objet `Integer` (boxing)
 il est plus rapide à parcourir (Dijkstra appelle `neighbors` des milliers de fois) et on ne peut
 pas y ajouter d'éléments après coup, ce qui va avec l'immuabilité de `CityMap`.
 
+## 1.2 `CityMap` immuable
+
+Une fois construite, la ville ne change plus : tous ses champs sont `final`, et `List.copyOf`
+empêche d'y ajouter quoi que ce soit, même depuis la liste passée au constructeur. Plusieurs threads
+peuvent donc la lire en même temps sans verrou. Le paquetage `ui` en profite : `MapRenderer` et
+`SimulationPanel` la lisent sur l'EDT pendant que le moteur et les workers la lisent aussi.
+Seule exception : `neighbors(id)` renvoie le tableau interne, que l'appelant ne doit pas modifier.
+
 ## 1.3 Arrêt, correspondance, terminus
 
 - **Arrêt** : intersection où au moins une ligne s'arrête (`isStop`).
@@ -60,6 +68,14 @@ Une `PriorityQueue` n'a pas d'opération pour baisser une priorité. `remove(obj
 qu'ignorer une entrée en sortant coûte O(1). Le prix à payer : la file peut contenir plusieurs entrées
 pour un même nœud.
 
+## 3.3 Les trois utilisations de `ShortestPath`
+
+| Utilisation | Un nœud | Le coût d'un pas |
+|---|---|---|
+| `BusLinePlanner.drawCandidate` (tracer une ligne) | une intersection (`Integer`) | la longueur de la route, plus chère si d'autres lignes l'empruntent déjà |
+| `TripPlanner.planByBus` (trajet en bus) | un `Boarding` (arrêt, ligne) | minutes de trajet + minute d'arrêt, ou `transferMinutes` pour changer de ligne |
+| `Roads.fastestRoute` (route d'un Uber) | un nœud du réseau routier (`Integer`) | 1 minute par tronçon |
+
 ## 3.4 Complexité de `ShortestPath.find`
 
 Soit V nœuds et E pas. Chaque pas peut ajouter une entrée dans la `PriorityQueue`, donc la file
@@ -67,6 +83,20 @@ contient au plus V + E entrées. Chaque `add` et chaque `poll` coûtent O(log(V 
 donc O((V + E) log V), car log E ≤ 2 log V. La mémoire est O(V + E) : les `HashMap` `cost` et `previous`, plus la file,
 qui garde aussi les entrées périmées. La recherche s'arrête dès la première cible : en pratique,
 elle explore souvent moins que tout le graphe.
+
+## 4.1 Le `Boarding`
+
+Un `Boarding` (record de `BusNetwork`) veut dire « à cet arrêt, sur cette ligne ». Si le nœud n'était
+que l'arrêt, Dijkstra ne saurait pas dans quel bus est le client, donc il ne pourrait pas faire payer
+une correspondance. Exemple : de A à C, la ligne 14 met 12 min sans changement, et la ligne 29 jusqu'à
+B puis la ligne 63 jusqu'à C mettent 10 min. Avec des nœuds-arrêts, le chemin à 10 min gagne. Avec
+`transferMinutes = 5`, le changement à B coûte 5 min de plus (15 min), donc le trajet direct gagne.
+
+## 4.2 De `Boarding` à `BusRide`
+
+`TripPlanner.toRides` parcourt le chemin et regarde quand la ligne change entre deux `Boarding`
+consécutifs. À chaque changement, il ferme une `BusRide` (ligne, premier arrêt, dernier arrêt) et
+en ouvre une nouvelle. À la fin, il ferme la dernière. Une `BusRide` par ligne empruntée.
 
 ## 4.3 `Ride` est `sealed`
 

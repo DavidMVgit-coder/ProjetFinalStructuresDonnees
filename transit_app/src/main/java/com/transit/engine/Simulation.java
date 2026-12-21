@@ -16,7 +16,13 @@ import com.transit.trip.TripPlanner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 
 /**
  * Le moteur de simulation : possède tous les agents et les fait avancer sur un thread dédié,
@@ -50,6 +56,9 @@ public final class Simulation implements Runnable {
     private final CustomerSpawner spawner;
 
     private final int ticksPerSecond;
+    private final int workerThreads;
+    /** Créé une seule fois ; threads démons pour ne pas bloquer la fin de la JVM (tests sans start()). */
+    private final ExecutorService workers;
     private final Fares fares;
     private long tick;
     private int nextCustomerId;
@@ -60,6 +69,12 @@ public final class Simulation implements Runnable {
     public Simulation(CityMap map, Settings settings) {
         Random random = new Random(settings.seed());
         this.ticksPerSecond = settings.ticksPerSecond();
+        this.workerThreads = settings.workerThreads();
+        this.workers = Executors.newFixedThreadPool(workerThreads, task -> {
+            Thread thread = new Thread(task, "simulation-worker");
+            thread.setDaemon(true);
+            return thread;
+        });
         this.fares = Fares.of(settings.fares());
         this.uberRequests = new UberRequests(settings.fleet().uberDispatch() == Settings.UberDispatch.FIFO);
         addBuses(map, settings.fleet());
@@ -94,17 +109,21 @@ public final class Simulation implements Runnable {
     @Override
     public void run() {
         long nextTick = System.nanoTime();
-        while (!Thread.currentThread().isInterrupted()) {
-            if (!paused) {
-                tick();
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                if (!paused) {
+                    tick();
+                }
+                nextTick += tickPeriodNanos();
+                long wait = nextTick - System.nanoTime();
+                if (wait > 0) {
+                    LockSupport.parkNanos(wait);
+                } else if (-wait > MAX_LAG_NANOS) {
+                    nextTick = System.nanoTime(); // trop de retard : on abandonne l'arriéré plutôt que de s'emballer
+                }
             }
-            nextTick += tickPeriodNanos();
-            long wait = nextTick - System.nanoTime();
-            if (wait > 0) {
-                LockSupport.parkNanos(wait);
-            } else if (-wait > MAX_LAG_NANOS) {
-                nextTick = System.nanoTime(); // trop de retard : on abandonne l'arriéré plutôt que de s'emballer
-            }
+        } finally {
+            workers.shutdownNow(); // FAIT Q13 : le pool s'arrête avec le moteur
         }
     }
 
@@ -121,13 +140,14 @@ public final class Simulation implements Runnable {
         // 2. Uber (en parallèle) : les Uber libres se disputent les demandes ouvertes
         // TODO Q12 (★★★) : un dispatcher central qui apparie Uber et clients (PriorityQueue de paires) — voir docs/QUESTIONS.md
         uberRequests.refresh(customers);
-        ubers.parallelStream().forEach(u -> u.update(tick));
+        // FAIT Q13 (★★★) : ExecutorService à taille fixe et invokeAll au lieu de parallelStream — voir docs/QUESTIONS.md
+        long now = tick;
+        inParallel(ubers, u -> u.update(now));
 
         // 3. Clients (en parallèle), en deux temps : tout le monde descend, puis tout le monde monte.
-        //    parallelStream() ne rend la main qu'une fois tous les clients traités.
-        // TODO Q13 (★★★) : remplacer parallelStream par un ExecutorService (invokeAll) — voir docs/QUESTIONS.md
-        customers.parallelStream().forEach(c -> c.getOffIfArrived(tick));
-        customers.parallelStream().forEach(c -> c.boardIfPossible(tick));
+        //    inParallel ne rend la main qu'une fois tous les clients traités.
+        inParallel(customers, c -> c.getOffIfArrived(now));
+        inParallel(customers, c -> c.boardIfPossible(now));
 
         // 4. Bilan (un par un)
         // TODO Q8 (★★) : retirer les clients qui abandonnent, avec une PriorityQueue triée par échéance — voir docs/QUESTIONS.md
@@ -139,6 +159,33 @@ public final class Simulation implements Runnable {
             metrics.recordSpawn();
         }
         publishSnapshot();
+    }
+
+    /**
+     * Découpe {@code items} en {@link #workerThreads} tranches à peu près égales, une tâche par tranche,
+     * et attend la fin de toutes ({@code invokeAll}). La liste ne doit pas changer pendant l'appel :
+     * seul le moteur l'écrit, et il est bloqué ici.
+     */
+    private <T> void inParallel(List<T> items, Consumer<T> action) {
+        int n = items.size();
+        int slices = Math.min(workerThreads, n);
+        List<Callable<Void>> tasks = new ArrayList<>(slices);
+        for (int i = 0; i < slices; i++) {
+            List<T> slice = items.subList(i * n / slices, (i + 1) * n / slices);
+            tasks.add(() -> {
+                slice.forEach(action);
+                return null;
+            });
+        }
+        try {
+            for (Future<Void> done : workers.invokeAll(tasks)) {
+                done.get(); // déjà terminée ; relance l'exception d'une tâche au lieu de l'avaler
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // run() verra le drapeau et s'arrêtera
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof RuntimeException re ? re : new IllegalStateException(e.getCause());
+        }
     }
 
     private void publishSnapshot() {

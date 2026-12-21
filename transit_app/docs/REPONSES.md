@@ -151,6 +151,77 @@ taille et écrire à la même position, ce qui écrase un événement. Le résul
 d’exécution des threads. Dans les deux essais, l’historique final contenait dix événements,
 d’où l’importance de compter tous les événements traités pour détecter les pertes.
 
+## Q13. Remplacer `parallelStream` — *concurrence : `ExecutorService`, `invokeAll`*
+
+**Membre :** David Martinez
+
+**Code :** `engine/Simulation` (`// FAIT Q13`, méthode `inParallel`), clé `engine.workerThreads` dans
+`simulation.properties` et `Settings`. Test dans `engine/SimulationTest`.
+
+### Réponse
+
+Le moteur crée un seul `ExecutorService` à taille fixe dans le constructeur de `Simulation`, avec
+`Executors.newFixedThreadPool(N)`, où N vaut `engine.workerThreads` (4 par défaut, de 1 à 64). Ses
+threads sont des démons : un test qui appelle `tick()` sans `start()` ne bloque donc pas la fin de la JVM.
+Quand le moteur s'arrête, le `finally` de `run()` ferme le pool avec `shutdownNow()`.
+À chaque tick, `inParallel` découpe la liste en `min(N, taille)` tranches avec
+`subList(i·n/N, (i+1)·n/N)`. Les tailles diffèrent d'au plus un élément, et aucun élément n'est oublié
+ni compté deux fois. Chaque tranche devient un `Callable<Void>`. `invokeAll` les soumet toutes et ne
+rend la main qu'une fois toutes terminées. Le moteur appelle ensuite `get()` sur chaque `Future`
+pour relancer une exception levée dans une tâche, au lieu de la perdre en silence. Les trois phases
+parallèles passent par là : les Uber, les descentes, puis les montées. Une phase ne commence donc
+qu'après la fin de la précédente.
+Aucune race ne réapparaît. Les listes découpées ne changent pas pendant une phase, car seul le moteur
+les modifie, dans le bilan, et il attend dans `invokeAll`. Les accès partagés (places des bus,
+demandes d'Uber, compteurs) restent protégés par les mêmes `compareAndSet` et atomiques qu'avant.
+
+**Pourquoi la fin de `invokeAll` garantit la visibilité (*happens-before*) :** le contrat de
+`ExecutorService` dit que tout ce qu'un thread fait avant de soumettre une tâche *happens-before*
+le début de cette tâche. Il dit aussi que tout ce que la tâche fait *happens-before* le retour de
+`Future.get()` dans un autre thread. `invokeAll` attend chaque `Future` de cette façon (et le moteur
+rappelle `get()`). Cela donne deux garanties. Avant une phase, les workers voient tout ce que le moteur
+vient d'écrire (bus déplacés, demandes rafraîchies). Après la phase, le moteur voit toutes les
+écritures des workers : clients montés, Uber attribués. Il n'a pas besoin de `volatile` pour ça.
+En pratique, la fin d'une tâche fait une écriture `volatile` sur l'état du `FutureTask`, et `get()`
+fait la lecture correspondante.
+
+**Complexité :** O(n) par phase pour n agents, comme avant. Découper la liste coûte O(N), car
+`subList` est une vue et ne copie rien. Le pool occupe O(N) en mémoire, une seule fois.
+**Alternative :** `parallelStream()` utilise le `ForkJoinPool` commun, partagé par toute la JVM.
+Ce pool a autant de threads que de cœurs moins un, et le découpage y est récursif et caché. On ne
+choisit ni le nombre de threads ni la façon de découper.
+
+### Mesure sur `stress-test` en ×16
+
+Le rythme visé est 20 × 16 = 320 ticks/s, soit un budget de 3,1 ms par tick. Chaque essai
+part du même état, après 3 000 ticks. On mesure d'abord le coût brut d'un tick sur 1 000 ticks
+appelés à la suite. Ensuite, on démarre le moteur en ×16 et on compte ses ticks pendant 10 s.
+La machine a 8 cœurs, et chaque valeur de N a été mesurée trois fois. Environ 1 800 clients étaient présents.
+
+| N | Rythme du moteur en ×16 | Coût brut d'un tick (3 essais) |
+|--:|------------------------:|-------------------------------:|
+| 1 | 320 ticks/s | 0,18 / 0,17 / 0,19 ms |
+| 2 | 320 ticks/s | 0,17 / 0,53 / 0,21 ms |
+| 4 | 320 ticks/s | 0,21 / 0,30 / 0,19 ms |
+| 8 | 320 ticks/s | 0,22 / 0,23 / 0,17 ms |
+
+**Constat :** N ne change rien. Le moteur tient le rythme visé dans les quatre cas, et le coût d'un
+tick reste autour de 0,2 ms, sans tendance au-delà du bruit (un seul essai à 0,53 ms).
+**Pourquoi :** le moteur n'est pas limité par le calcul. Un tick prend environ 0,2 ms sur un budget
+de 3,1 ms, et le reste du temps le moteur dort dans `parkNanos`. Ajouter des threads ne peut donc pas
+accélérer un rythme déjà atteint. Le travail d'un agent est aussi minuscule : la plupart des clients
+attendent et leur mise à jour se résume à quelques lectures. Réveiller N threads et les attendre,
+trois fois par tick, coûte autant que le travail gagné. Enfin, une partie du tick reste séquentielle,
+peu importe N : bus, `refresh`, nouveaux clients et snapshot (loi d'Amdahl).
+
+### Test (`SimulationTest`)
+
+- **`rushHourNeverOverfillsBusesAndAccountsForEveryCustomer`** est maintenant paramétré avec
+  N = 1, 3 et 8. Avec N = 1, il n'y a qu'une seule tâche. Avec N = 3, les 5 Uber donnent des tranches
+  inégales. Avec N = 8, il y a plus de threads que d'Uber. Dans les trois cas, sur 5 000 ticks à
+  l'heure de pointe, aucun véhicule ne dépasse sa capacité et chaque client est compté une fois
+  (créés = en attente + en route + arrivés).
+
 ## Q15. Une ville en damier — *génération : tableau 2D*
 
 **Membre :** David Martinez

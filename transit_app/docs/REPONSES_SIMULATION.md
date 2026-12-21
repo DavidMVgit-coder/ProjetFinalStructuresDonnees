@@ -8,6 +8,8 @@ Les deux simulations ont tourné de 6 h à 16 h à vitesse ×16, avec la graine 
 |---|---|---|---|---|---|---|---|
 | `defaut` | 16 h | 31 / 1 | 0 | 26,7 min | 88,5 min | 6,39 $ | 320 ticks/s |
 | `flotte-uber` | 16 h | 15 / 147 | 0 | 51,2 min | 120,1 min | 10,26 $ | 320 ticks/s |
+| `ville-dense` | 16 h | 31 / 0 | 2 | 27,5 min | 89,0 min | 5,76 $ | 320 ticks/s |
+| `grande-ville` | 16 h | 75 / 1 | 0 | 25,3 min | 98,6 min | 4,17 $ | 320 ticks/s |
 
 Le moteur enregistre l’attente à chaque montée. Les 51,2 minutes de moyenne excluent donc l’attente en cours des 147 clients qui attendent encore un Uber à 16 h.
 
@@ -47,6 +49,25 @@ Pas exactement. En doublant la part de clients hors réseau de 30 % à 60 %, le 
 **Pourquoi un Uber passe-t-il du temps en route vers le client ?**
 
 Après une course, l’Uber doit rejoindre le prochain client à vide. `Uber.claimNearestRequest()` choisit le client le plus proche à vol d’oiseau, mais la route peut imposer un détour. Avec 13 Uber et 60 % de clients hors réseau, les véhicules passent en moyenne 23 % de leur temps à aller chercher un client.
+
+## Scénario `ville-dense`
+
+**Combien de nœuds de plus ?** 1 178 nœuds contre 811 par défaut (+45 %), et 78 arrêts contre 51.
+
+**Qu’est-ce qui change ?** Presque rien :
+- Chargement : 296 ms contre 275 ms pour générer la carte, environ 5 ms pour la relire dans SQLite.
+- Moteur : environ 0,12 ms par tick, loin des 3 ms permis à ×16 (320 ticks/s). Le rythme tient.
+- Trajets : 89,0 min contre 91,4 min. Avec plus d’arrêts, les clients sont plus près d’une ligne.
+
+La ville reste petite pour le CPU : le coût d’un tick dépend surtout du nombre de clients et de véhicules, pas du nombre de nœuds.
+
+## Scénario `grande-ville`
+
+**La ville est-elle « bien desservie » ?** Non, malgré les places. Les bus sont occupés à 8 % en moyenne
+(de 10 h à 16 h), mais 75 clients attendent un bus à 16 h et le trajet porte-à-porte dure 98,6 min.
+Avec 2 bus par ligne, le problème est la **fréquence**, pas la capacité.
+
+**Comment le mesurer ?** Par l’attente moyenne et la durée porte-à-porte, pas par le nombre de places. On peut y ajouter le taux d’occupation des bus.
 
 ## Limite du modèle — Absence de marche à pied
 
