@@ -108,6 +108,10 @@ public final class CustomerSpawner {
         return settings.rushHourFactor();
     }
 
+    public int patienceTicks() {
+        return settings.patienceMinutes() * 10;
+    }
+
     public boolean isRushHour() {
         return rushHour;
     }
