@@ -50,6 +50,23 @@ Une `TreeMap` garderait les numéros triés pendant le comptage, au coût de O(l
 Avec la `HashMap`, on réserve le tri aux *k* lignes à afficher. À chaque rafraîchissement,
 `StudentPanel` construit une `TreeMap` en O(k log k), puis la parcourt en O(k) par numéro croissant.
 
+## Q3. Le taux d'occupation des bus — structure : parcours de `List`, agrégation
+
+**Membre** — Tomas Fournier (Tomas-Fournier)
+
+**Code** — `engine/Snapshot` (`// FAIT Q3`) et `ui/StudentPanel` (`// FAIT Q3`).
+
+### Réponse
+
+Le calcul se fait dans `Snapshot.capture` au lieu de l'interface graphique `StudentPanel`, parce que
+`Snapshot.capture` à la responsabilité de traiter les données envoyés par `Simulation` pour créer et 
+envoyer de l'information, tandis que `StudentPanel` à pour fonction de seulement afficher les informations
+qu'il reçoie. Le calcul traite des données provenant de la simulation, alors `Snapshot.capture` convient
+mieux comme emplacement que `StudentPanel`. La « somme des passagers ÷ somme des places » est effectuer à 
+la place de la « moyenne des taux de chaque bus », parce qu'une division est une opération plus couteuse en 
+terme de temps et de mémoire qu'une addition et la première méthode demande seulement **1** division, tandis 
+que la deuxième méthode demande **n + 1** divisions où **n** est le nombre de bus.
+
 ## Q6. Premier arrivé, premier servi — File FIFO avec une `ArrayDeque`
 
 **Membre** — Michael (2591398-MichMV)
@@ -84,6 +101,23 @@ anciennes peut obliger un Uber à rouler plus loin pour aller chercher son proch
 
 - **`fifoClaimsThreeCustomersInArrivalOrderEvenWhenTheListIsShuffled`** — Même si la liste est mélangée, `claimOldest()` réserve les trois clients dans leur ordre d'arrivée.
 - **Cas limite** — Après les trois réservations, la file est vide et le quatrième appel à `claimOldest()` renvoie `null`.
+
+## Q8. Les clients qui abandonnent — structure : `PriorityQueue` par échéance
+
+**Membre** — Tomas Fournier (Tomas-Fournier)
+
+**Code** — `engine/Snapshot` (`// FAIT Q8`), `ui/StudentPanel` (`// FAIT Q8`), `agent/Customer`,
+              `engine/CustomerSpawner`, `engine/Simulation`, `metrics/Metrics`, `settings/Settings`, 
+              `resources/simulation.properties`.
+
+### Réponse
+
+La complexité par tick avec la file de priorité est de **O(k)** où **k** est le nombre de clients 
+attendant un bus ou une assignation à un *Uber* qui ont atteint ou dépassé le nombre de minutes 
+d'attentes limite. La complexité par tick pour un parcours de tous les clients de **O(n)** où **n** 
+est le nombre total de clients. Lorsqu'un client monte avant son échéance d'attente, il est retiré 
+de la liste de priorité quand il arrive à la fin de celle-ci lors de la mise à jour des clients qui 
+ont dépassé la limite d'attente.
 
 ## Q9. Interroger la ville en SQL — *JDBC : `SELECT`, `JOIN`, `GROUP BY`, `ORDER BY`*
 
